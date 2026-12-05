@@ -11,6 +11,7 @@
 // helpful job (+1) is worth 25% more to you than its salary and a harmful one (-1) 25% less. Vetoed work is out
 // at any salary. Every number here is a value judgment to edit, not a fact.
 
+import {effectivePay} from './pay.js';
 export const DEFAULT_CATEGORIES = {
   weapons: {weight: -1, veto: true, label: 'weapons that kill', terms: ['lethal', 'munitions', 'loitering munition', 'warheads', 'missiles', 'kill chain', 'weapons systems', 'weapon systems', 'strike drones', 'armed drones', 'firearms', 'ammunition']},
   tobacco: {weight: -1, veto: true, label: 'tobacco and nicotine', terms: ['tobacco', 'cigarettes', 'cigars', 'nicotine', 'vapes', 'vaping', 'e-cigarettes']},
@@ -106,13 +107,15 @@ export function assessImpact(job, policy = {}, companies = {}) {
   return {score, vetoed: vetoes.length > 0, vetoes, reasons, workplace, known: Boolean(facts)};
 }
 
-export function annualPay(job) {
-  if (Number.isFinite(job.salaryMin) && Number.isFinite(job.salaryMax)) return (job.salaryMin + job.salaryMax) / 2;
-  return Number.isFinite(job.salaryMin) ? job.salaryMin : null;
+// Annual base pay in the target currency (payPolicy.currency, USD by default); other currencies and OTE are null.
+export function annualPay(job, payPolicy = {}) {
+  const {min, max} = effectivePay(job, payPolicy);
+  if (min == null) return null;
+  return Number.isFinite(max) ? (min + max) / 2 : min;
 }
 
-export function karmaPay(job, impact, policy = {}) {
-  const pay = annualPay(job);
+export function karmaPay(job, impact, policy = {}, payPolicy = {}) {
+  const pay = annualPay(job, payPolicy);
   if (pay === null || impact.vetoed) return null;
   return Math.round(pay * (1 + impactPolicy(policy).exchangeRate * impact.score));
 }
@@ -128,9 +131,9 @@ export function impactReasons(impact, policy = {}) {
   return out;
 }
 
-export function rank(jobs, policy = {}, companies = {}) {
+export function rank(jobs, policy = {}, companies = {}, payPolicy = {}) {
   return jobs.map(job => {
     const impact = assessImpact(job, policy, companies);
-    return {job, impact, pay: annualPay(job), karmaPay: karmaPay(job, impact, policy), blockers: impactReasons(impact, policy)};
+    return {job, impact, pay: annualPay(job, payPolicy), karmaPay: karmaPay(job, impact, policy, payPolicy), blockers: impactReasons(impact, policy)};
   }).sort((a, b) => (a.blockers.length - b.blockers.length) || ((b.karmaPay ?? -1) - (a.karmaPay ?? -1)));
 }

@@ -1,9 +1,9 @@
-import {readFileSync, writeFileSync, existsSync} from 'node:fs';
+import {readFileSync, writeFileSync, existsSync, mkdirSync} from 'node:fs';
 import {generateSecretKey} from 'nostr-tools';
 import {useWebSocketImplementation} from 'nostr-tools/pool';
 import WebSocket from 'ws';
 import {discover, assess, parsePublicJob, REVIEW_GROUP} from './core.js';
-import {checkPosting, checkLines} from './posting.js';
+import {checkPosting, checkLines, formatDate, clean} from './posting.js';
 import {discoverHN, hnSummary} from './hn.js';
 import {rank} from './impact.js';
 import {publish, receive} from './network.js';
@@ -15,6 +15,16 @@ const loadCompanies = config => {
   const file = config.companies || 'private/companies.json';
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 };
+const hash = text => {let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return (h >>> 0).toString(36);};
+// The same posting listed once per country or office: same company, same title (without a " | location" suffix) and
+// the same description. Collapsed only among rows with the same outcome, so no eligible role is hidden by a variant.
+const variantKey = ({job, result}) => [job.board, job.title.split(' | ')[0].trim().toLowerCase(), hash(job.description.replace(/\s+/g, ' ').trim()), result.eligible, result.review].join('\n');
+function collapseVariants(rows) {
+  const groups = new Map();
+  for (const row of rows) {const key = variantKey(row); groups.set(key, [...(groups.get(key) || []), row]);}
+  return [...groups.values()].map(([first, ...others]) => ({...first, variants: others.map(({job}) => ({id: job.id, location: job.location}))}));
+}
+const postedOf = job => {const at = job.listedAt ?? job.postedAt ?? null; return at == null ? {posted: null, postedField: null} : {posted: formatDate(at), postedField: job.listedField ?? 'comment time'};};
 try {
   if (command === 'discover') {
     if (!args.length) throw new Error('Provide job boards, e.g. lever:filevine greenhouse:northbeam ashby:resend');
@@ -43,11 +53,11 @@ try {
     const ledger = command === 'apply' ? new Ledger('private/applications.sqlite') : null;
     const companies = loadCompanies(config);
     // match prints eligible listings first, then "needs review" (Hacker News posts that pass every rule but post no pay).
-    const rows = jobs.map(job => ({job, result: assess(job, config.policy, Date.now(), companies)}));
+    let rows = jobs.map(job => ({job, result: assess(job, config.policy, Date.now(), companies)}));
     const order = ({result}) => result.eligible ? 0 : result.review ? 1 : 2;
-    if (command === 'match') rows.sort((a, b) => order(a) - order(b));
-    try {for (const {job, result} of rows) {
-      if (command === 'match') console.log(JSON.stringify({id:job.id,...(result.review ? {group: REVIEW_GROUP} : {}),...result}));
+    if (command === 'match') rows = collapseVariants(rows.sort((a, b) => order(a) - order(b)));
+    try {for (const {job, result, variants} of rows) {
+      if (command === 'match') console.log(JSON.stringify({id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, ...postedOf(job), ...(result.review ? {group: REVIEW_GROUP} : {}), ...result, ...(variants.length ? {variants} : {})}));
       else if (result.eligible) {try {console.log(job.id, await apply(job, config, ledger));} catch(error) {console.error(job.id, error.message); process.exitCode = 1;}}
     }} finally {ledger?.close();}
   } else if (command === 'rank') {
@@ -55,11 +65,13 @@ try {
     const config = loadConfig(args[0] || 'private/config.json');
     const jobs = JSON.parse(readFileSync(args[1] || 'private/jobs.json', 'utf8')).map(parsePublicJob);
     const companies = loadCompanies(config);
-    for (const row of rank(jobs, config.policy.impact || {}, companies)) {
-      const result = assess(row.job, {...config.policy, impact: config.policy.impact || {}}, Date.now(), companies);
-      console.log(JSON.stringify({id: row.job.id, title: row.job.title, eligible: result.eligible, pay: row.pay, karmaPay: row.karmaPay, impact: row.impact.score, why: row.impact.reasons, blockers: result.reasons}));
+    const ranked = rank(jobs, config.policy.impact || {}, companies, config.policy).map(row => ({row, result: assess(row.job, {...config.policy, impact: config.policy.impact || {}}, Date.now(), companies)}));
+    ranked.sort((a, b) => b.result.eligible - a.result.eligible); // stable: eligible first, then karma-adjusted pay in your currency
+    for (const {row, result} of ranked) {
+      console.log(JSON.stringify({id: row.job.id, company: row.job.company, title: row.job.title, location: row.job.location, url: row.job.url, ...postedOf(row.job), eligible: result.eligible, pay: row.pay, payDetail: result.pay, karmaPay: row.karmaPay, impact: row.impact.score, why: row.impact.reasons, blockers: result.reasons}));
     }
   } else if (command === 'history') {
+    if (!existsSync('private/applications.sqlite')) {console.log('[]'); process.exit(0);}
     const ledger = new Ledger('private/applications.sqlite');
     try {console.log(JSON.stringify(ledger.all(),null,2));} finally {ledger.close();}
   } else if (command === 'relay-pull') {
@@ -68,6 +80,7 @@ try {
     const [file, ...urls] = args;
     const config = loadConfig('private/config.json');
     const keyFile = 'private/relay-key.json';
+    if (!existsSync(keyFile)) mkdirSync('private', {recursive: true, mode: 0o700});
     if (!existsSync(keyFile)) writeFileSync(keyFile, JSON.stringify([...generateSecretKey()]), {mode:0o600, flag:'wx'});
     // Only share listings freshly fetched from the original employer, never private application data.
     const requested = JSON.parse(readFileSync(file,'utf8')).map(parsePublicJob);
@@ -79,4 +92,4 @@ try {
     await publish(urls.length ? urls : config.relays, jobs, Uint8Array.from(JSON.parse(readFileSync(keyFile,'utf8'))));
     console.log(`Published ${jobs.length} public listings`);
   } else throw new Error('Usage: npm run jobs -- check <job link> | discover <board...> | discover-hn [YYYY-MM] | match [config] [jobs] | rank [config] [jobs] | apply [config] [jobs] | history | relay-pull <wss://...> | relay-publish <jobs.json> [wss://...]');
-} catch (error) {console.error(error.message); process.exitCode = 1;}
+} catch (error) {console.error(clean(error.message)); process.exitCode = 1;}

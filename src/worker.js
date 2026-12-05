@@ -1,10 +1,12 @@
-import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync, readFileSync, statSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {chromium} from 'playwright';
 import {assess, discover} from './core.js';
 
 export class Ledger {
   constructor(path) {
+    mkdirSync(dirname(path), {recursive: true, mode: 0o700}); // the ledger is written by apply, so its folder is made here, not by every command
+    const {DatabaseSync} = process.getBuiltinModule('node:sqlite'); // loaded only when a ledger is opened: no experimental warning for discover or match
     this.db = new DatabaseSync(path);
     this.db.exec('CREATE TABLE IF NOT EXISTS applications (id TEXT PRIMARY KEY, status TEXT NOT NULL, updated INTEGER NOT NULL, note TEXT NOT NULL)');
   }
@@ -87,6 +89,5 @@ export async function apply(job, config, ledger, launch = () => chromium.launch(
 }
 
 export function loadConfig(path) {
-  mkdirSync('private', {recursive:true, mode:0o700});
   return JSON.parse(readFileSync(path, 'utf8'));
 }

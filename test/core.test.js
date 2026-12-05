@@ -10,7 +10,7 @@ const fixture={id:'abc-123',text:'Software engineer',descriptionPlain:'JavaScrip
 const job=()=>normalize('example',fixture,now);
 test('salary floor uses the lower bound, known annual interval and exact currency',()=>{
   assert.equal(assess(job(),policy,now).eligible,true);
-  for(const patch of [{salaryMin:90000,salaryMax:200000},{salaryMin:null},{currency:'CAD'},{fetchedAt:now-86400001},{remote:false},{location:'Canada'},{description:'Python only'},{description:'JavaScript security clearance'}])assert.equal(assess({...job(),...patch},policy,now).eligible,false,JSON.stringify(patch));
+  for(const patch of [{salaryMin:90000,salaryMax:200000,payTiers:[]},{salaryMin:null,payTiers:[]},{currency:'CAD',payTiers:[]},{fetchedAt:now-86400001},{remote:false},{location:'Canada'},{description:'Python only'},{description:'JavaScript security clearance'}])assert.equal(assess({...job(),...patch},policy,now).eligible,false,JSON.stringify(patch));
   for(const interval of ['per-hour','per-hour-wage','per-month','per-month-salary',undefined])assert.equal(normalize('example',{...fixture,salaryRange:{...fixture.salaryRange,interval}}).salaryMin,null);
 });
 test('normalization never trusts remote URLs or profile properties',()=>{

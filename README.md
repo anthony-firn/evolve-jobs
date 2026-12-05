@@ -147,6 +147,8 @@ Every listing from Lever, Greenhouse and Ashby also shows its posting age and th
 
 **Hide postings older than N days** (search rule `maxAgeDays`, a whole number of days; blank/absent = off, the default): a listing whose API date is older than N days fails with "Posted over N days ago". A listing with no known date is never hidden by it. In the CLI config, set `"maxAgeDays": 90` inside `policy`.
 
+**More search rules** (all optional, in `policy`): `excludedTitleTerms` fails a title that has any of these words or phrases. Title terms match whole words, so `engineer` does not match "Engineering"; end a term with `*` (`engineer*`) to allow longer words. `country: "US"` fails a listing whose places are all outside the United States (for example "Japan" or "Remote - Canada"). `payRegions: ["CA"]` picks the pay tier whose label names one of these places when a posting lists several; with no match the lowest tier in your currency is used, and the result says so. Pay is compared only in `currency` (other currencies are shown as "not compared"), and on-target-earnings ranges are never compared with a base-salary floor. Pay written only in the description is read as a fallback and marked `source: "description"`. `match` shows company, title, link, pay with its tier and source, and the posted date; board listings with no readable pay appear under "needs review", and the same posting listed per country is shown once with its `variants`.
+
 ## Impact ("karma") scoring
 
 Pay isn't the only thing a job pays you in. Add an `impact` section to `policy` and Evolve Jobs scores each listing

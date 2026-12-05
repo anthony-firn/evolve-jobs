@@ -36,11 +36,11 @@ function render() {
   $('#count').textContent = `${rows.filter(x=>x.result.eligible).length} rule matches / ${rows.filter(x=>x.result.review).length} needs review / ${jobs.length} listings`;
   let shown=-1;
   for (const {job,result} of rows) {
-    if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these Hacker News posts pass your other rules, but no annual pay was posted or it could not be read. Read each post.`,'review'));
+    if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these listings pass your other rules, but no annual pay was posted or it could not be read. Read each post.`,'review'));
     shown=group({result});
     const card=node('article','','job');
     card.append(node('p',`${job.company} · ${job.location}${job.remote?(job.provider==='hn'?' · Remote (where it is allowed is not read)':' · Remote'):''}`),node('h3',job.title||'Role not stated'));
-    card.append(node('p',job.salaryMin ? `${job.currency} ${job.salaryMin.toLocaleString()} – ${job.salaryMax?.toLocaleString() || 'undisclosed'} / year` : 'Annual pay not confirmed','pay'));
+    const pay=result.pay;card.append(node('p',pay?.min ? `${pay.currency} ${pay.min.toLocaleString()} – ${pay.max?.toLocaleString() || 'undisclosed'} / year${pay.source==='description'?' (read from the description)':''}${pay.tier?` · ${pay.tier}`:''}${pay.note?` · ${pay.note}`:''}` : `Annual pay not confirmed${pay?.note?` · ${pay.note}`:''}`,'pay'));
     card.append(node('p',result.eligible?'Matches your rules. Review the full employer requirements.':result.review?(job.payUnread?'Needs review: this post has pay figures that could not be read. Check them. Everything else matches.':'Needs review: no annual pay posted. Everything else matches.'):result.reasons.join(' · '),result.eligible?'':'reasons'));
     if (job.lowConfidence) card.append(node('p','Unstructured Hacker News post: company, role and place were not read. Read the post.','small'));
     if (job.provider==='hn') {const d=document.createElement('details');d.append(node('summary','Read the post (plain text)'),node('pre',job.description));card.append(d);
@@ -49,7 +49,7 @@ function render() {
       else if(job.contact)card.append(node('p',`Contact in post (not a link): ${job.contact}`,'small'));}
     if (job.listedAt) {const p=node('p',`Posted ${formatDate(job.listedAt)} (${Math.max(0,Math.floor((Date.now()-job.listedAt)/86400000))} days ago) · from the employer’s ${job.listedField} field${job.updatedAt?` · updated ${formatDate(job.updatedAt)} (${job.updatedField})`:''}`,'small');p.title=[FIELD_HELP[job.listedField],job.updatedAt&&FIELD_HELP[job.updatedField]].filter(Boolean).join(' ');card.append(p);}
     else if (job.provider!=='hn') card.append(node('p','Posting date not available (imported, or not given by the employer’s API).','small'));
-    card.append(node('p',`${job.provider==='hn'&&job.postedAt?`Posted ${new Date(job.postedAt).toLocaleDateString()} · `:''}Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
+    card.append(node('p',`${job.provider==='hn'&&job.postedAt?`Posted ${formatDate(job.postedAt)} · `:''}Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
     if (!job.board.startsWith('fictional-')) {const a=node('a',job.provider==='hn'?'Open on Hacker News ↗':'Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
     root.append(card);
   }

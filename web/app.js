@@ -57,7 +57,7 @@ $('#import').addEventListener('change',async event=>{
     jobs=[...new Map(data.map(parsePublicJob).map(j=>[j.id,j])).values()];render();message(`Imported ${jobs.length} listings. Peer data requires employer verification.`);
   } catch(error){message(error.message);}
 });
-$('#plan').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,policy,jobs:jobs.filter(j=>!j.board.startsWith('fictional-'))},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='application-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$('#plan').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,policy,jobs:jobs.filter(j=>j.provider==='lever'&&!j.board.startsWith('fictional-'))},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='application-plan.json';a.click();const skipped=jobs.filter(j=>j.provider!=='lever'&&!j.board.startsWith('fictional-')).length;message(skipped?`Exported Lever listings only. ${skipped} Hacker News, Greenhouse or Ashby listings link out and are not in the plan.`:'Exported the application plan.');setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('#export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(jobs,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='jobs.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('#connect').addEventListener('click',async()=>{
   $('#connect').disabled=true;message('Requesting public listings from the selected relays…');

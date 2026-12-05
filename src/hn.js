@@ -23,6 +23,7 @@ export function commentText(html) {
 // Headers are cut to 1,000 characters before any pattern runs (real ones are under 1,400), so a hostile post
 // cannot freeze the page with a long run of digits.
 const SYMBOL = {'$': 'USD', '€': 'EUR', '£': 'GBP'};
+const SYMBOL_CODES = {'$': ['USD', 'CAD', 'AUD'], '€': ['EUR'], '£': ['GBP']};
 const CODE = /\b(USD|EUR|GBP|CAD|AUD|CHF)\b/g;
 const NUM = '(\\d{1,3}(?:,\\d{3}){1,3}|\\d{1,9}(?:\\.\\d{1,3})?)\\s*(k)?';
 const RANGE = new RegExp(`([$€£])?\\s*${NUM}\\s*(?:-|–|—|\\bto\\b)\\s*([$€£])?\\s*${NUM}`, 'gi');
@@ -32,7 +33,7 @@ const NOT_ANNUAL = /\/\s*(h|hr|hour|day|d|wk|week|mo|month)\b|\b(per|an?)\s+(hou
 // Which dollar? Letters before "$" (NT$, MX$, S$, R$, CA$ ...) mean another currency unless it is US$.
 const OTHER_DOLLAR_PREFIX = /(?<![A-Za-z])(?!US\$)[A-Z]{1,3}\$/i;
 const OTHER_DOLLAR_PLACE = /\b(canad\w*|australia\w*|new zealand|singapore|hong kong|mexic\w*|taiwan|brazil\w*|toronto|vancouver|sydney)\b/i;
-const TOTAL_ONLY = /\b(ote|on.?target|total comp\w*|commission|variable|tc)\b|all[- ]in|cash\s*\+\s*equity|incl\w*\.?\s+equity/i;
+const TOTAL_ONLY = /\b(ote|on.?target|total comp\w*|commission|variable|tc|total)\b|all[- ]in|cash\s*\+\s*equity|incl\w*\.?\s+equity/i;
 const QUALIFIER = /^\s*\(\s*(?:[^)]*\b(?:junior|jr|senior|sr|staff|principal|mid|entry|lead|intern\w*|engineer\w*|developer\w*|designer\w*|manager|director|scientist\w*|analyst\w*)\b)/i;
 export function headerPay(header) {
   header = String(header).slice(0, 1000);
@@ -61,6 +62,8 @@ export function headerPay(header) {
   const codes = new Set(header.toUpperCase().match(CODE) || []);
   const symbol = s1 || s2;
   if (codes.size > 1 || (!codes.size && !symbol)) return none; // currency must be stated, once
+  // A code elsewhere in the header must agree with the range's own symbol (EUR with €, GBP with £, USD/CAD/AUD with $).
+  if (symbol && codes.size && ![...codes].every(c => SYMBOL_CODES[symbol].includes(c))) return none;
   if (OTHER_DOLLAR_PREFIX.test(header)) return none; // NT$, MX$, S$, R$ ...: not US dollars
   if (symbol === '$' && !codes.size && OTHER_DOLLAR_PLACE.test(header)) return none; // which dollar is unknown
   if (!(min >= 20000 && max >= min && max <= 5000000)) return none;

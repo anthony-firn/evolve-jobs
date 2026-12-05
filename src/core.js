@@ -85,7 +85,7 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   // Employers put the on-target-earnings note on one range's blurb only, so the rule applies to the whole posting:
   // if any range mentions OTE, commission, variable or total pay, no range can be trusted as base.
   const all = post.pay_input_ranges || [];
-  const total = /on.?target|\bote\b|commission|variable|total (comp|cash|pay)|\btc\b|all.in|hour|month/i;
+  const total = /on.?target|\bote\b|commission|variable|total\s+(comp|cash|pay|rewards|target)|base\s*\+|\btc\b|all.in|hour|month/i;
   const noBase = all.some(r => total.test(`${r.title || ''} ${r.blurb || ''}`));
   // Bonus or equity ranges are dropped by title only (boilerplate blurbs like "salary and equity package" are fine),
   // unless the title says it is the base ("Annual base salary range (excluding equity and bonus)").
@@ -96,7 +96,7 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   // can sit under a "Remote, United States" office), so they are used only when no location is posted.
   const places = post.location?.name ? [post.location.name] : (post.offices || []).map(o => o?.name).filter(Boolean);
   return {...listing('greenhouse', board, id, {
-    title: post.title, location: places.join('; '), remote: places.some(p => /\bremote\b/i.test(p) && !/\b(no|non)[- ]remote|hybrid|on-?site|in[- ]person|remote\s*\d/i.test(p)), description: htmlText(post.content),
+    title: post.title, location: places.join('; '), remote: places.some(p => /\bremote\b/i.test(p) && !/\b(no|non|not)[- ]remote|remote (is )?not (available|offered|possible)|hybrid|on-?site|in[- ]person|remote\s*\d/i.test(p)), description: htmlText(post.content),
   }, now), ...pay};
 }
 export function normalizeAshby(board, post, now = Date.now()) {
@@ -138,8 +138,9 @@ export const NO_PAY = 'Annual salary floor or currency not confirmed';
 export const REVIEW_GROUP = 'needs review (pay not posted or not read)';
 export const STALE_DAYS = 45;
 // HN posts say "US", "USA" or "North America" where a rule says "United States"; capitals only ("us" is a pronoun).
-const US_PLACE = /\b(US|USA|U\.S\.A?\.?|United States|North America)\b/;
-const placeText = job => job.provider === 'hn' && US_PLACE.test(job.location) ? `${job.location}; United States` : job.location;
+const US_PLACE = /(?<![A-Za-z])(US|USA|U\.S\.A?|United States|North America)(?![A-Za-z])/;
+const NOT_US = /\b(not|outside|except|excluding|non|other than|anywhere but)\W+(the\s+)?(US|USA|U\.S\.A?|United States)(?![A-Za-z])/i;
+const placeText = job => job.provider === 'hn' && US_PLACE.test(job.location) && !NOT_US.test(job.location) ? `${job.location}; United States` : job.location;
 // review: a Hacker News post that passes every rule except that it posts no pay. It is never eligible, so nothing
 // applies or shares it automatically; the person reads the post and decides.
 export function assess(job, policy, now = Date.now(), companies = {}) {
@@ -148,7 +149,11 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
   const text = `${job.title}\n${job.description}`.toLowerCase();
   if (!Number.isFinite(job.fetchedAt) || now - job.fetchedAt > 86400000 || job.fetchedAt > now + 300000) reasons.push('Listing must be refreshed');
   if (!matcher.salaryMeets(job.salaryMin ?? NaN, policy.minAnnual) || job.currency !== policy.currency) reasons.push(NO_PAY);
-  if (job.provider === 'hn' && !(Number.isFinite(job.postedAt) && now - job.postedAt <= STALE_DAYS * 86400000)) reasons.push(Number.isFinite(job.postedAt) ? `Posted over ${STALE_DAYS} days ago` : 'Posted date unknown');
+  if (job.provider === 'hn') {
+    const ago = now - job.postedAt; // a missing or future date (an imported file can say anything) is unknown, not fresh
+    if (!Number.isFinite(job.postedAt) || ago < -300000) reasons.push('Posted date unknown');
+    else if (ago > STALE_DAYS * 86400000) reasons.push(`Posted over ${STALE_DAYS} days ago`);
+  }
   if (!policy.titleTerms.some(x => matcher.contains(job.title.toLowerCase(), x.toLowerCase()))) reasons.push('Role does not match');
   if (!policy.requiredTerms.every(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Qualification keywords missing');
   if (policy.excludedTerms.some(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Excluded terms present');

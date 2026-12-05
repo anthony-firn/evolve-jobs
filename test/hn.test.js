@@ -251,3 +251,18 @@ test('pay that was posted but not read is flagged, and a partial thread makes th
   assert.match(summary.text, /1 of 2 comments failed to load/);
   assert.equal(hnSummary({...result, failed: 0}).ok, true);
 });
+
+test('re-review: code beside another symbol, U.S., "not US", bare total, future dates', () => {
+  const pay = h => headerPay(h).salaryMin;
+  for (const h of ['A | Engineer | $150k-$190k | GBP for UK hires', 'A | Engineer | €80k–€95k | Contractors invoiced in USD', 'A | Engineer | £60k-£80k | US roles in USD',
+    'A | Engineer | $250k-$350k total']) assert.equal(pay(h), null, h);
+  assert.equal(pay('A | Engineer | €80k–€95k | EUR'), 80000);
+  assert.equal(pay('A | Engineer | CAD $100k-$125k'), 100000);
+  const loc = text => assess(parse(`Acme Test | Backend Engineer | ${text} | $150k-$190k<p>test`), {...policy, locations: ['United States']}, now).reasons.includes('Location does not match');
+  assert.equal(loc('Remote (U.S. Eastern/Central Time)'), false);
+  for (const t of ['Remote (not US)', 'Remote, anywhere but US', 'Remote outside the US', 'Remote (not the U.S.)']) assert.equal(loc(t), true, t);
+  const future = {...parse('Acme Test | Backend Engineer | REMOTE (US) | $150k-$190k<p>test'), postedAt: now + 30 * 86400000};
+  const r = assess(future, policy, now);
+  assert.equal(r.eligible, false);
+  assert.ok(r.reasons.includes('Posted date unknown'));
+});

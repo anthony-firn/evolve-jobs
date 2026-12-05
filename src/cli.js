@@ -25,7 +25,7 @@ function collapseVariants(rows) {
   return [...groups.values()].map(([first, ...others]) => ({...first, variants: others.map(({job, result}) => ({id: job.id, location: job.location, pay: result.pay}))}));
 }
 // JSON.stringify leaves C1 controls and bidi/zero-width characters raw; they could steer a terminal, so escape them.
-const jsonLine = value => JSON.stringify(value).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const jsonLine = value => JSON.stringify(value).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060\u2066-\u2069\ufeff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const postedOf = job => {const at = job.listedAt ?? job.postedAt ?? null; return at == null ? {posted: null, postedField: null} : {posted: formatDate(at), postedField: job.listedField ?? 'comment time'};};
 try {
   if (command === 'discover') {

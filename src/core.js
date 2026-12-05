@@ -106,7 +106,7 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   // Bonus or equity ranges are dropped by title only (boilerplate blurbs like "salary and equity package" are fine),
   // unless the title says it is the base ("Annual base salary range (excluding equity and bonus)").
   const base = noBase ? [] : all.filter(r => !/bonus|equity/i.test(r.title || '') || /\bbase\b|excluding/i.test(r.title || ''));
-  const ranges = base.map(r => ({label: [htmlText(r.title), htmlText(r.blurb)].filter(Boolean).join(' - ').slice(0, 140), min: r.min_cents / 100, max: r.max_cents / 100, currency: /^[A-Z]{3}$/.test(r.currency_type || '') ? r.currency_type : null})).filter(r => r.currency && r.min > 0);
+  const ranges = base.map(r => ({label: [htmlText(r.title), htmlText(r.blurb)].filter(Boolean).join(' - ').slice(0, 400), min: r.min_cents / 100, max: r.max_cents / 100, currency: /^[A-Z]{3}$/.test(r.currency_type || '') ? r.currency_type : null})).filter(r => r.currency && r.min > 0);
   const description = htmlText(post.content);
   const pay = payFields(ranges.length === base.length && ranges.every(r => r.min >= 20000) ? ranges : [], description);
   // The posted location is what the candidate sees. Office names are internal groupings (a "Remote - Canada" role
@@ -121,7 +121,7 @@ export function normalizeAshby(board, post, now = Date.now()) {
   if (!POSTING_ID.ashby.test(post.id || '')) throw new Error('Invalid posting ID');
   if (post.isListed === false) return null;
   const tiersOf = post.compensation?.compensationTiers;
-  const salary = (tiersOf?.length ? tiersOf.flatMap(t => (t.components || []).map(c => ({...c, label: htmlText(t.title).slice(0, 140)}))) : post.compensation?.summaryComponents || []).filter(c => c.compensationType === 'Salary');
+  const salary = (tiersOf?.length ? tiersOf.flatMap(t => (t.components || []).map(c => ({...c, label: htmlText(t.title).slice(0, 400)}))) : post.compensation?.summaryComponents || []).filter(c => c.compensationType === 'Salary');
   const description = post.descriptionPlain || htmlText(post.descriptionHtml);
   const ok = c => Number.isFinite(c.minValue) && c.minValue > 0 && /^[A-Z]{3}$/.test(c.currencyCode || '');
   const pay = payFields(salary.every(c => c.interval === '1 YEAR' && ok(c)) ? salary.map(c => ({label: c.label || '', min: c.minValue, max: Number.isFinite(c.maxValue) && c.maxValue > 0 ? c.maxValue : null, currency: c.currencyCode})) : [], description);
@@ -238,7 +238,7 @@ export function parsePublicJob(raw) {
   if (raw.updatedAt !== undefined) {clean.updatedField = field(raw.updatedAt, raw.updatedField); clean.updatedAt = clean.updatedField && at(raw.updatedAt);}
   if (raw.payField !== undefined) clean.payField = raw.payField === true;
   if (raw.payTiers !== undefined) clean.payTiers = (Array.isArray(raw.payTiers) ? raw.payTiers : []).slice(0, 12).filter(t => t && Number.isFinite(t.min) && t.min > 0 && (t.max == null || Number.isFinite(t.max)) && /^[A-Z]{3}$/.test(t.currency || '') && ['base', 'ote'].includes(t.kind))
-    .map(t => ({label: String(t.label ?? '').slice(0, 140), min: t.min, max: t.max ?? null, currency: t.currency, kind: t.kind, source: t.source === 'description' ? 'description' : 'api'}));
+    .map(t => ({label: String(t.label ?? '').slice(0, 400), min: t.min, max: t.max ?? null, currency: t.currency, kind: t.kind, source: t.source === 'description' ? 'description' : 'api'}));
   [clean.url, clean.applyUrl] = PAGES[raw.provider](raw.board, raw.postingId);
   return clean;
 }

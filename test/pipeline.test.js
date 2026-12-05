@@ -200,3 +200,22 @@ test('relay copies carry no dates; match output escapes C1 and bidi characters',
   assert.match(out, /\\u009b31m\\u202e/);
   assert.equal(JSON.parse(out.trim().split('\n')[0]).title.includes('\u009b'), true);
 });
+
+test('state entries never pick metro tiers; dot thousands are read as thousands', () => {
+  const mk = rows => rows.map(([label, min, max]) => ({label, min, max, currency: 'USD', kind: 'base', source: 'api'}));
+  const pick = (rows, payRegions) => effectivePay({payTiers: mk(rows)}, {currency: 'USD', payRegions}).min;
+  const click = [['US Premium (NYC, SF, LA, Seattle)', 190000, 250000], ['All other US locations', 170000, 220000]];
+  for (const r of [['LA'], ['Louisiana']]) assert.equal(pick(click, r), 170000, r.join());
+  const twilio = [['Based in New York (within the New York City area), New Jersey, Washington State (within the Seattle area), or California (outside of the San Francisco Bay area)', 140720, 175000],
+    ['Based in New York (outside of the New York City area), Massachusetts, Washington State (outside of the Seattle area), or Colorado', 126640, 158000], ['All other US locations', 120000, 150000]];
+  for (const r of [['NY'], ['WA']]) assert.equal(pick(twilio, r), 126640, r.join());
+  assert.equal(pick([['Premuim US Locations (Los Angles, New York, Washington)', 190000, 250000], ['All other US locations', 170000, 220000]], ['NY']), 170000);
+  assert.equal(pick([['Premium Locations (Los Angeles CA, Washington DC)', 190000, 250000], ['All other US locations', 170000, 220000]], ['CA']), 170000);
+  assert.equal(pick([['Premium (SF, NYC, Sea, LA)', 190000, 250000], ['All other US', 170000, 220000]], ['CA', 'SF Bay Area']), 190000);
+  assert.equal(pick([['Tier 1 (NYC, SF)', 190000, 250000], ['All other US', 170000, 220000]], ['NYC']), 190000);
+  assert.equal(pick([['Premium (Los Angeles, SF)', 190000, 250000], ['All other US', 170000, 220000]], ['Los Angeles']), 190000);
+  assert.equal(pick([['USA base pay range (CA, WA, NY, NJ, CT)', 195000, 255000], ['all other U.S. states', 172000, 230000]], ['CA']), 195000);
+  // Twilio 8410798: "$140.400- $175.000" is 140,400; the unread tier makes the text pay unknown
+  assert.deepEqual(textPayTiers('Bay Area: base salary $156,000 - $195,000\nCalifornia (outside of the San Francisco Bay Area): $140.400- $175.000'), []);
+  assert.deepEqual(textPayTiers('Base salary: $150,000.00 - $200,000.00').map(t => t.min), [150000]);
+});

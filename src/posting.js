@@ -1,4 +1,5 @@
 import {discover, parseBoard} from './core.js';
+import {effectivePay} from './pay.js';
 // "Is this posting still real?": read one posting from its employer's public job-board API and report facts only.
 // Nothing is guessed: a date is shown only when the API supplied it, with the name of the field it came from.
 export const OLD_DAYS = 90;
@@ -74,10 +75,10 @@ export function checkLines(r) {
 }
 function rawLines(r) {
   if (!r.live) return [`Not found: ${r.provider}:${r.board}:${r.id}`, `The board lists ${r.boardSize} open postings now and this is not one of them.`, ...r.flags];
-  const j = r.listing, line = (d, label) => d ? `${label}: ${formatDate(d.at)}, ${d.days} days ago [${d.field}] ${FIELD_HELP[d.field] || ''}${d.boardWide ? ` ${d.boardWide.same} of ${d.boardWide.total} postings on this board share this update date (a board-wide change), so it says nothing about this posting.` : ''}`.trim() : `${label}: not given by this board's API`;
+  const j = r.listing, pay = j.salaryMin ? effectivePay(j, {currency: j.currency}) : null, line = (d, label) => d ? `${label}: ${formatDate(d.at)}, ${d.days} days ago [${d.field}] ${FIELD_HELP[d.field] || ''}${d.boardWide ? ` ${d.boardWide.same} of ${d.boardWide.total} postings on this board share this update date (a board-wide change), so it says nothing about this posting.` : ''}`.trim() : `${label}: not given by this board's API`;
   return [
     `Live: ${j.title} at ${j.company} (${j.provider})`, line(r.posted, 'Posted'), line(r.updated, 'Updated'),
-    j.salaryMin ? `Posted pay: ${j.currency} ${j.salaryMin.toLocaleString()} – ${j.salaryMax ? j.salaryMax.toLocaleString() : 'undisclosed'} / year${j.payTiers?.length > 1 ? ` (lowest of ${j.payTiers.length} tiers)` : ''}${j.payTiers?.some(t => t.kind === 'base' && t.source === 'description') ? ' [read from the description text]' : ''}` : j.payField ? 'Posted pay: not read as a plain annual base range' : 'Posted pay: none given',
+    j.salaryMin ? `Posted pay: ${j.currency} ${pay.min.toLocaleString()} – ${pay.max ? pay.max.toLocaleString() : 'undisclosed'} / year${j.payTiers?.length > 1 ? ` (lowest of ${j.payTiers.length} tiers)` : ''}${j.payTiers?.some(t => t.kind === 'base' && t.source === 'description') ? ' [read from the description text]' : ''}` : j.payField ? 'Posted pay: not read as a plain annual base range' : 'Posted pay: none given',
     `Location: ${j.location || 'not stated'}${j.remote ? ' (remote)' : ''}`,
     `Other open postings with the same title at this company: ${r.sameTitle} at the same location, ${r.sameTitleElsewhere} at other locations`,
     ...(r.flags.length ? ['Flags:', ...r.flags.map(f => `- ${f}`)] : ['Flags: none']),

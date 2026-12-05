@@ -27,7 +27,8 @@ export function textPayTiers(text) {
   lines.forEach((line, n) => {
     const ranges = [...line.matchAll(RANGE)].slice(0, 40);
     for (const x of [...line.slice(0, 2000).matchAll(AMOUNT)].slice(0, 80)) {
-      const v = Number(x[1].replace(/,/g, '')) * (x[2] ? 1000 : 1), end = x.index + x[0].length;
+      const d = x[1].replace(/[.,]$/, ''), v = Number(/^\d{1,3}(\.\d{3})+$/.test(d) ? d.replace(/\./g, '') : d.replace(/,/g, '')) * (x[2] ? 1000 : 1), end // "$140.400" is 140,400
+       = x.index + x[0].length;
       if (!(v >= 20000 && v <= 5000000) || ranges.some(r => x.index >= r.index && x.index < r.index + r[0].length)) continue;
       const near = line.slice(Math.max(0, x.index - 150), x.index).split(/(?<=[.!?])\s+/).pop();
       if ((POSTED.test(`${near} ${lines[n - 1] || ''}`) || tierLine >= n - 1) && !NOT_PAY_BEFORE.test(near) && !NOT_ANNUAL_AFTER.test(line.slice(end, end + 30))) unread = true;
@@ -37,7 +38,7 @@ export function textPayTiers(text) {
       const [whole, s1, a, s2, b] = m;
       const before = line.slice(Math.max(0, m.index - 400), m.index).replace(/[\s:–—-]+$/, ''), after = line.slice(m.index + whole.length, m.index + whole.length + 60);
       const near = before.split(/(?<=[.!?])\s+/).pop().slice(-150); // the sentence the range ends
-      const label = (before.replace(/^[\s\-•*]+/, '').length < 4 ? `${lines[n - 1] || ''} ${before}` : before).replace(/\s+/g, ' ').replace(/^[\s\-•*]+/, '').trim().slice(-140);
+      const label = (before.replace(/^[\s\-•*]+/, '').length < 4 ? `${lines[n - 1] || ''} ${before}` : before).replace(/\s+/g, ' ').replace(/^[\s\-•*]+/, '').trim().slice(-400);
       if (!POSTED.test(`${near} ${lines[n - 1] || ''}`) || NOT_PAY_BEFORE.test(near) || NOT_ANNUAL_AFTER.test(after)) continue;
       const k = /k$/i.test(a) || /k$/i.test(b);
       const min = money(a, k && Number(a.replace(/,/g, '')) < 1000), max = money(b, k && Number(b.replace(/,/g, '')) < 1000);
@@ -59,12 +60,28 @@ export function textPayTiers(text) {
 // someone elsewhere in the state. Metros are separate entries you list yourself (see METROS).
 export const US_STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington State', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'Washington D.C.'};
 const METROS = {'sf bay area': ['SF Bay Area', 'Bay Area', 'San Francisco', 'SF', 'Silicon Valley', 'San Jose'], 'los angeles': ['Los Angeles', 'LA'], 'san diego': ['San Diego'], nyc: ['NYC', 'New York City', 'Brooklyn'], seattle: ['Seattle', 'Sea'], austin: ['Austin'], boston: ['Boston'], denver: ['Denver', 'Boulder'], chicago: ['Chicago'], 'washington dc': ['Washington DC', 'Washington D.C.', 'D.C.']};
-export const regionAliases = regions => [...new Set(regions.flatMap(r => {
-  const t = r.trim(), key = t.toLowerCase();
-  const code = Object.keys(US_STATES).find(c => c === t || US_STATES[c].toLowerCase() === key);
-  if (code) return [r, code, US_STATES[code], US_STATES[code].replace(/ State$/, '')].filter(x => !(code === 'WA' && x === 'Washington')); // plain "Washington" is also the capital's name
-  return [r, ...(METROS[key] || [])];
-}))];
+// What a region entry matches. A state matches its code and name only: not "LA" (Los Angeles) for Louisiana, not plain
+// "New York" for NY (a city, listed beside others), and not a place a label puts "(within ...)" or "Los Angeles CA".
+const STATE_NAMES = {NY: /New York State|New York\s*\(/i, LA: /Louisiana/i, WA: /Washington State/i};
+export function regionMatchers(regions) {
+  const state = [], metro = [];
+  for (const r of regions) {
+    const t = r.trim(), key = t.toLowerCase();
+    const code = Object.keys(US_STATES).find(c => c === t || US_STATES[c].toLowerCase() === key || US_STATES[c].replace(/ State$/, '').toLowerCase() === key);
+    if (!code) {metro.push(...[t, ...(METROS[key] || [])].map(wholeWord)); continue;}
+    if (STATE_NAMES[code]) state.push(STATE_NAMES[code]);
+    else state.push(wholeWord(US_STATES[code]));
+    if (code !== 'LA') state.push(wholeWord(code)); // a user's "LA" means Louisiana here; for Los Angeles list "Los Angeles"
+    if (code === 'NY') state.push(wholeWord('NY'));
+  }
+  return {state, metro};
+}
+const STATE_CLEAN = [/(?:[A-Z][A-Za-z.]*\s?){1,3}\(\s*within[^)]*\)/g, /[A-Z][a-z]{2,}(?:\s[A-Z][a-z]+)*,?\s+[A-Z]{2}\b/g];
+const labelMentions = (label, {state, metro}) => {
+  const plain = label.replace(/\b(outside|excluding|except)\b[^,;)]*/gi, ' '); // "outside of the Bay area" names no region
+  const place = STATE_CLEAN.reduce((x, re) => x.replace(re, ' '), label).replace(/\b(outside|excluding|except)\b[^,;)]*/gi, ' ');
+  return state.some(r => r.test(place)) || metro.some(r => r.test(plain));
+};
 const wholeWord = t => new RegExp(`(?<![A-Za-z])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z])`, t.length <= 3 && t === t.toUpperCase() ? '' : 'i');
 // The pay that applies to you: base pay in your currency only (other currencies and OTE are never compared). With
 // several tiers, one whose label names a place in policy.payRegions (e.g. "CA") is used; if none does, the lowest tier.
@@ -79,8 +96,8 @@ export function effectivePay(job, policy = {}) {
     const other = base.map(t => t.currency).find(Boolean);
     return {...none, note: other ? `pay in ${other}, not compared with ${currency}` : tiers.some(t => t.kind === 'ote') ? 'pay posted as on-target earnings only, not compared with a base-salary floor' : null};
   }
-  const regions = regionAliases(policy.payRegions || []).map(wholeWord);
-  const named = regions.length ? same.filter(t => regions.some(r => r.test(t.label.replace(/\b(outside|excluding|except)\b[^,;)]*/gi, ' ')))) : []; // "outside of the Bay area" names no region
+  const regions = regionMatchers(policy.payRegions || []);
+  const named = regions.state.length + regions.metro.length ? same.filter(t => labelMentions(t.label, regions)) : [];
   const pool = named.length ? named : same;
   const pick = pool.reduce((a, b) => b.min < a.min ? b : a);
   const ote = tiers.some(t => t.kind === 'ote') ? '; an on-target-earnings range is also posted and is not used' : '';

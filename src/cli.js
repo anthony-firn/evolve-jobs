@@ -3,6 +3,7 @@ import {generateSecretKey} from 'nostr-tools';
 import {useWebSocketImplementation} from 'nostr-tools/pool';
 import WebSocket from 'ws';
 import {discover, assess, parsePublicJob, REVIEW_GROUP} from './core.js';
+import {checkPosting, checkLines} from './posting.js';
 import {discoverHN, hnSummary} from './hn.js';
 import {rank} from './impact.js';
 import {publish, receive} from './network.js';
@@ -22,6 +23,12 @@ try {
     for (const board of args) {try {jobs.push(...await discover(board));} catch(error) {console.error(error.message); failed = true;}}
     process.stdout.write(JSON.stringify(jobs, null, 2)+'\n');
     if (failed) process.exitCode = 1;
+  } else if (command === 'check') {
+    // Is this posting still real? One Lever, Greenhouse or Ashby job link; facts from the employer's public API only.
+    if (args.length !== 1) throw new Error('Usage: node src/cli.js check <job link>');
+    const result = await checkPosting(args[0]);
+    console.log(checkLines(result).join('\n'));
+    if (!result.live) process.exitCode = 2;
   } else if (command === 'discover-hn') {
     // Hacker News "Who is hiring?" for a month (YYYY-MM, default latest). Parsed listings go to stdout, stats to stderr.
     const {title, comments, failed, jobs} = await discoverHN(args[0]);
@@ -71,5 +78,5 @@ try {
     }
     await publish(urls.length ? urls : config.relays, jobs, Uint8Array.from(JSON.parse(readFileSync(keyFile,'utf8'))));
     console.log(`Published ${jobs.length} public listings`);
-  } else throw new Error('Usage: npm run jobs -- discover <board...> | discover-hn [YYYY-MM] | match [config] [jobs] | rank [config] [jobs] | apply [config] [jobs] | history | relay-pull <wss://...> | relay-publish <jobs.json> [wss://...]');
+  } else throw new Error('Usage: npm run jobs -- check <job link> | discover <board...> | discover-hn [YYYY-MM] | match [config] [jobs] | rank [config] [jobs] | apply [config] [jobs] | history | relay-pull <wss://...> | relay-publish <jobs.json> [wss://...]');
 } catch (error) {console.error(error.message); process.exitCode = 1;}

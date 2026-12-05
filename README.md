@@ -124,6 +124,28 @@ The story is found through Algolia and every top-level comment is read from the 
 - Comments without a pipe header are kept but flagged "unstructured": nothing is read from them, so they rarely match. Roles are matched on the first-line text, so a post that names its roles only in the body shows "Role not stated". Dead and deleted comments are skipped. Posts are written by strangers and unverified; check the company yourself.
 - Loading a thread makes about 200 small requests (eight at a time, a few seconds). `discover-hn` exits 1 and says how many comments failed when any do. Hosts must allow `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:`.
 
+## Is this posting still real?
+
+Job seekers lose applications to postings that are old, repeated or already gone. Research on company career pages found roughly a quarter to a third of postings open for 90+ days, and some places (New York, for one) now regulate "ghost jobs". This tool reads only what the employer's own public API says; it cannot tell whether a company is really hiring.
+
+```sh
+node src/cli.js check https://job-boards.greenhouse.io/<company>/jobs/<id>   # exit 2 if the posting is not listed
+```
+
+In the browser use **Check a posting**. Accepted links: `jobs.lever.co/<company>/<id>`, `boards.greenhouse.io/<company>/jobs/<id>`, `job-boards.greenhouse.io/<company>/jobs/<id>`, `jobs.ashbyhq.com/<company>/<id>` (a trailing `/apply` or `/application` is fine). Company-hosted career pages (`?gh_jid=`), Lever EU and any other site are rejected with a message. The tool fetches that company's board from the same three hosts as discovery (no new host) and reports:
+
+- **Live or not found.** "Not found" means the posting is not in the board's current public listings: closed, filled, unlisted or a wrong link.
+- **Posted and updated dates, with the API field each came from.** A date is shown only if the API supplied it; otherwise the tool says so and never estimates one.
+  - Lever `createdAt`: when the posting was created. A reposted job is a new posting with a new date.
+  - Greenhouse `first_published`: when the job was first published on the board. `updated_at`: the last time the job was changed; any edit counts, so a recent value is not proof of a fresh opening.
+  - Ashby `publishedAt`: when the posting was published. Ashby's public API has no last-updated date.
+- **Posted pay**, read with the same conservative rules as discovery, **location and remote**, and **how many other open postings at that company have the same title** (several hires, or possibly an evergreen or repeated opening; the listing does not say).
+- **Plain flags:** "Open 90+ days"; "Updated recently but posted long ago" (updated within 14 days, posted 90+ days ago and more than 30 days apart); "No posted pay read" (some US states and cities require pay ranges in postings; the tool does not check whether a rule applies and gives no legal advice); "No posting date".
+
+Every listing from Lever, Greenhouse and Ashby also shows its posting age and the field name (hover for what it means). Imported and relayed listings carry no dates, because peers could invent them.
+
+**Hide postings older than N days** (search rule `maxAgeDays`, a whole number of days; blank/absent = off, the default): a listing whose API date is older than N days fails with "Posted over N days ago". A listing with no known date is never hidden by it. In the CLI config, set `"maxAgeDays": 90` inside `policy`.
+
 ## Impact ("karma") scoring
 
 Pay isn't the only thing a job pays you in. Add an `impact` section to `policy` and Evolve Jobs scores each listing

@@ -1,5 +1,6 @@
 import {loadMatcher} from '../src/wasm.js';
 import {assess, parsePublicJob, discover, setMatcher, REVIEW_GROUP} from '../src/core.js';
+import {checkPosting, checkLines, FIELD_HELP} from '../src/posting.js';
 import {discoverHN} from '../src/hn.js';
 import {generateSecretKey} from 'nostr-tools';
 import {publish, receive} from '../src/network.js';
@@ -13,6 +14,7 @@ function message(text) {$('#status').textContent = text;}
 function readRules() {
   const data = new FormData(form);
   const p = {minAnnual:Number(data.get('minAnnual')),currency:data.get('currency').trim(),remoteOnly:data.has('remoteOnly')};
+  const age=String(data.get('maxAgeDays')||'').trim();if(age)p.maxAgeDays=Number(age); // blank = off
   for (const key of ['titleTerms','requiredTerms','excludedTerms','locations']) p[key] = data.get(key).split(',').map(x=>x.trim()).filter(Boolean);
   return p;
 }
@@ -45,6 +47,8 @@ function render() {
       let u=null;if(live.has(job)&&job.contact)try{u=new URL(job.contact);}catch{u=null;}
       if(u&&(u.protocol==='https:'||u.protocol==='http:')){const c=node('a','First link in the post ↗');c.href=u.href;c.target='_blank';c.rel='noopener noreferrer nofollow';card.append(c);}
       else if(job.contact)card.append(node('p',`Contact in post (not a link): ${job.contact}`,'small'));}
+    if (job.listedAt) {const p=node('p',`Posted ${new Date(job.listedAt).toLocaleDateString()} (${Math.max(0,Math.floor((Date.now()-job.listedAt)/86400000))} days ago) · from the employer’s ${job.listedField} field${job.updatedAt?` · updated ${new Date(job.updatedAt).toLocaleDateString()} (${job.updatedField})`:''}`,'small');p.title=[FIELD_HELP[job.listedField],job.updatedAt&&FIELD_HELP[job.updatedField]].filter(Boolean).join(' ');card.append(p);}
+    else if (job.provider!=='hn') card.append(node('p','Posting date not available (imported, or not given by the employer’s API).','small'));
     card.append(node('p',`${job.provider==='hn'&&job.postedAt?`Posted ${new Date(job.postedAt).toLocaleDateString()} · `:''}Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
     if (!job.board.startsWith('fictional-')) {const a=node('a',job.provider==='hn'?'Open on Hacker News ↗':'Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
     root.append(card);
@@ -66,6 +70,12 @@ $('#connect').addEventListener('click',async()=>{
 $('#example').addEventListener('click',()=>{jobs=[{version:1,provider:'lever',board:'fictional-example',postingId:'example',id:'lever:fictional-example:example',title:'Fictional JavaScript engineer — example only',company:'Fictional company',location:'United States',remote:true,description:'Example JavaScript position. This is not a real vacancy.',salaryMin:120000,salaryMax:155000,currency:'USD',fetchedAt:Date.now()}];render();message('Fictional example loaded. It cannot be submitted to an employer.');});
 render();
 
+$('#check').addEventListener('click', async()=>{
+  const out=$('#check-result');out.replaceChildren();$('#check').disabled=true;
+  try {const r=await checkPosting($('#check-url').value);
+    checkLines(r).forEach(t=>out.append(node('p',t,/^- |^Flags: none|^Flags:$/.test(t)?'small':'')));
+  }catch(error){out.append(node('p',error.message,'reasons'));}finally{$('#check').disabled=false;}
+});
 $('#discover-hn').addEventListener('click', async()=>{
   $('#discover-hn').disabled=true;message('Fetching the Hacker News thread…');
   try {const r=await discoverHN($('#hn-month').value.trim(),fetch,(n,total)=>message(`Reading Hacker News comments ${n}/${total}…`));

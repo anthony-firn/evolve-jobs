@@ -11,12 +11,15 @@ const API = {
   lever: board => `https://api.lever.co/v0/postings/${board}?mode=json`,
   greenhouse: board => `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true&pay_transparency=true`,
   ashby: board => `https://api.ashbyhq.com/posting-api/job-board/${board}?includeCompensation=true`,
+  // Hacker News "Who is hiring?": the board is the monthly story ID, a posting is one top-level comment (see hn.js).
+  hn: board => `https://hn.algolia.com/api/v1/items/${board}`,
 };
-const POSTING_ID = {lever: /^[a-zA-Z0-9-]{1,100}$/, greenhouse: /^[0-9]{1,20}$/, ashby: /^[0-9a-fA-F-]{36}$/};
+const POSTING_ID = {lever: /^[a-zA-Z0-9-]{1,100}$/, greenhouse: /^[0-9]{1,20}$/, ashby: /^[0-9a-fA-F-]{36}$/, hn: /^[0-9]{1,12}$/};
 const PAGES = {
   lever: (board, id) => [`https://jobs.lever.co/${board}/${id}`, `https://jobs.lever.co/${board}/${id}/apply`],
   greenhouse: (board, id) => [`https://job-boards.greenhouse.io/${board}/jobs/${id}`, `https://job-boards.greenhouse.io/${board}/jobs/${id}`],
   ashby: (board, id) => [`https://jobs.ashbyhq.com/${board}/${id}`, `https://jobs.ashbyhq.com/${board}/${id}/application`],
+  hn: (board, id) => [`https://news.ycombinator.com/item?id=${id}`, `https://news.ycombinator.com/item?id=${id}`],
 };
 export const PROVIDERS = Object.keys(API);
 // "greenhouse:northbeam", "ashby:resend", "lever:filevine", or a bare Lever board name as in older configurations.
@@ -36,7 +39,7 @@ const codePoint = e => {
   const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
 };
-const decode = s => s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? codePoint(e) : ENTITIES[e.toLowerCase()] ?? m);
+export const decode = s => s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? codePoint(e) : ENTITIES[e.toLowerCase()] ?? m);
 // Plain text from HTML (Greenhouse sends it entity-escaped). Block ends become line breaks so impact
 // scoring can drop benefits lines. The result is only ever shown as text, never as markup.
 export function htmlText(html) {
@@ -45,14 +48,14 @@ export function htmlText(html) {
     .replace(/<(br|\/p|\/li|\/h[1-6]|\/div|\/ul|\/ol)\b[^>]*>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<[^>]*>/g, ' '))
     .replace(/[ \t ]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
 }
-const listing = (provider, board, id, fields, now) => {
+export const listing = (provider, board, id, fields, now) => {
   const [url, applyUrl] = PAGES[provider](board, id);
   return {version: 1, id: `${provider}:${board}:${id}`, provider, board, postingId: id, company: board, ...fields,
     title: String(fields.title || '').slice(0, 300), location: String(fields.location || '').slice(0, 300),
     description: String(fields.description || '').slice(0, 50000), url, applyUrl, fetchedAt: now};
 };
 // One currency and a positive lower bound, or no pay at all: a floor must never pass on a guess.
-function annualRange(ranges) {
+export function annualRange(ranges) {
   const ok = ranges.filter(r => Number.isFinite(r.min) && r.min > 0 && /^[A-Z]{3}$/.test(r.currency || ''));
   if (!ok.length || ok.length !== ranges.length || new Set(ok.map(r => r.currency)).size !== 1) return {salaryMin: null, salaryMax: null, currency: null};
   const maxes = ok.map(r => r.max).filter(x => Number.isFinite(x) && x > 0);
@@ -113,6 +116,7 @@ export function normalizeAshby(board, post, now = Date.now()) {
 const NORMALIZE = {lever: normalize, greenhouse: normalizeGreenhouse, ashby: normalizeAshby};
 export async function discover(spec, request = fetch) {
   const {provider, board} = parseBoard(spec);
+  if (provider === 'hn') throw new Error('Load Hacker News threads with the Hacker News source (CLI: discover-hn [YYYY-MM])');
   const res = await request(API[provider](board), {signal: AbortSignal.timeout(20000), redirect: 'error'});
   if (!res.ok) throw new Error(`${provider[0].toUpperCase() + provider.slice(1)} ${board}: HTTP ${res.status}`);
   const data = await res.json();
@@ -130,25 +134,30 @@ export function validatePolicy(p) {
   return p;
 }
 // companies: optional curated company facts for impact scoring (see impact.js), keyed by companyKey().
+export const NO_PAY = 'Annual salary floor or currency not confirmed';
+export const REVIEW_GROUP = 'needs review (no posted pay)';
+// review: a Hacker News post that passes every rule except that it posts no pay. It is never eligible, so nothing
+// applies or shares it automatically; the person reads the post and decides.
 export function assess(job, policy, now = Date.now(), companies = {}) {
   validatePolicy(policy);
   const reasons = [];
   const text = `${job.title}\n${job.description}`.toLowerCase();
   if (!Number.isFinite(job.fetchedAt) || now - job.fetchedAt > 86400000 || job.fetchedAt > now + 300000) reasons.push('Listing must be refreshed');
-  if (!matcher.salaryMeets(job.salaryMin ?? NaN, policy.minAnnual) || job.currency !== policy.currency) reasons.push('Annual salary floor or currency not confirmed');
+  if (!matcher.salaryMeets(job.salaryMin ?? NaN, policy.minAnnual) || job.currency !== policy.currency) reasons.push(NO_PAY);
   if (!policy.titleTerms.some(x => matcher.contains(job.title.toLowerCase(), x.toLowerCase()))) reasons.push('Role does not match');
   if (!policy.requiredTerms.every(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Qualification keywords missing');
   if (policy.excludedTerms.some(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Excluded terms present');
   if (policy.remoteOnly && !job.remote) reasons.push('Remote work not confirmed');
   if (policy.locations.length && !policy.locations.some(x => matcher.contains(job.location.toLowerCase(), x.toLowerCase()))) reasons.push('Location does not match');
-  if (policy.impact === undefined) return {eligible: reasons.length === 0, reasons};
+  const outcome = () => ({eligible: reasons.length === 0, reasons, review: job.provider === 'hn' && job.salaryMin == null && reasons.length === 1 && reasons[0] === NO_PAY});
+  if (policy.impact === undefined) return outcome();
   const impact = assessImpact(job, policy.impact, companies);
   reasons.push(...impactReasons(impact, policy.impact));
-  return {eligible: reasons.length === 0, reasons, impact};
+  return {...outcome(), impact};
 }
 export function publicJob(job) {
   // Explicit allowlist: profiles, resumes, answers and application history never enter a public event.
-  return Object.fromEntries(['version','id','provider','board','postingId','title','company','location','remote','description','salaryMin','salaryMax','currency','url','applyUrl','fetchedAt'].map(k => [k, job[k]]));
+  return Object.fromEntries(['version','id','provider','board','postingId','title','company','location','remote','description','salaryMin','salaryMax','currency','url','applyUrl','fetchedAt','contact','postedAt','lowConfidence'].map(k => [k, job[k]]));
 }
 export function parsePublicJob(raw) {
   if (!raw || raw.version !== 1 || !Object.hasOwn(API, raw.provider ?? '')) throw new Error('Unsupported listing');
@@ -158,6 +167,8 @@ export function parsePublicJob(raw) {
   if (typeof raw.remote !== 'boolean' || !Number.isFinite(raw.fetchedAt)) throw new Error('Invalid listing metadata');
   for (const key of ['salaryMin','salaryMax']) if (raw[key] !== null && (!Number.isFinite(raw[key]) || raw[key] <= 0)) throw new Error('Invalid pay');
   if (raw.currency !== null && !/^[A-Z]{3}$/.test(raw.currency)) throw new Error('Invalid currency');
+  if (raw.contact != null && (typeof raw.contact !== 'string' || raw.contact.length > 300)) throw new Error('Invalid contact');
+  if (raw.postedAt != null && !Number.isFinite(raw.postedAt)) throw new Error('Invalid posted time');
   const clean = publicJob(raw);
   [clean.url, clean.applyUrl] = PAGES[raw.provider](raw.board, raw.postingId);
   return clean;

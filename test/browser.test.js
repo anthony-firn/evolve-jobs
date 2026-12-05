@@ -4,6 +4,14 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import path from 'node:path';
+const serve=async()=>{
+  const root=path.resolve('dist/site');
+  const server=createServer(async(req,res)=>{
+    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.lever.co https://hn.algolia.com https://hacker-news.firebaseio.com wss:; object-src 'none'; form-action 'none'");res.end(body);}catch{res.writeHead(404).end();}
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  return server;
+};
 test('browser loads WASM under the site CSP, searches direct employer fixtures and stores rules locally',async()=>{
   const root=path.resolve('dist/site');
   const server=createServer(async(req,res)=>{
@@ -39,5 +47,33 @@ test('browser loads WASM under the site CSP, searches direct employer fixtures a
     await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();
     await page.context().setOffline(true);await page.reload();
     await page.locator('#example').click();assert.match(await page.locator('#status').textContent(),/Fictional example/);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('Hacker News source groups posts without pay for review, renders text only and is never shared',async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const cors={'access-control-allow-origin':'*'};
+    const post=(id,text)=>({id,type:'comment',time:1796000000,text});
+    await page.route('https://hn.algolia.com/**',route=>route.fulfill({headers:cors,json:{hits:[{objectID:'900',title:'Ask HN: Who is hiring? (December 2026)'}]}}));
+    await page.route('https://hacker-news.firebaseio.com/**',route=>{const id=Number(new URL(route.request().url()).pathname.match(/(\d+)\.json/)[1]);
+      const items={900:{id:900,kids:[1,2,3]},
+        1:post(1,'Acme Test | Backend Engineer | REMOTE (US) | $150k-$190k<p>We write &lt;img src=x onerror=alert(1)&gt; things. <a href="https://example.test/jobs">https://example.test/...</a>'),
+        2:post(2,'Beta Test | Backend Engineer | REMOTE (US) | Full-time<p>No pay posted here.'),
+        3:post(3,'Gamma Test | Backend Engineer | REMOTE (US) | $90k-$100k')};
+      return route.fulfill({headers:cors,json:items[id]});});
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.locator('[name=minAnnual]').fill('120000');await page.locator('[name=titleTerms]').fill('engineer');
+    await page.locator('[name=requiredTerms]').fill('test');await page.locator('[name=excludedTerms]').fill('nothing');
+    await page.locator('[name=locations]').fill('remote');
+    await page.locator('#rules button').click();
+    await page.locator('#hn-month').fill('2026-12');await page.locator('#discover-hn').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ask HN'));
+    assert.equal(await page.locator('#listings img').count(),0);
+    assert.match(await page.locator('#listings').textContent(),/Needs review \(no posted pay\)/);
+    assert.equal(await page.locator('#listings .job').count(),3);
+    assert.match(await page.locator('#listings pre').first().textContent(),/<img src=x onerror=alert\(1\)>/);
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

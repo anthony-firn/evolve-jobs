@@ -1,5 +1,6 @@
 import {loadMatcher} from '../src/wasm.js';
-import {assess, parsePublicJob, discover, setMatcher} from '../src/core.js';
+import {assess, parsePublicJob, discover, setMatcher, REVIEW_GROUP} from '../src/core.js';
+import {discoverHN} from '../src/hn.js';
 import {generateSecretKey} from 'nostr-tools';
 import {publish, receive} from '../src/network.js';
 const $ = s => document.querySelector(s);
@@ -23,19 +24,26 @@ try {
 } catch {message('Saved rules unavailable; using the defaults.');}
 policy = readRules();
 function node(tag, text, className) {const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
+const group=({result})=>result.eligible?0:result.review?1:2;
 function render() {
   const root = $('#listings'); root.replaceChildren();
   let rows;
-  try {rows=jobs.map(job=>({job,result:assess(job,policy)})).sort((a,b)=>Number(b.result.eligible)-Number(a.result.eligible));}
+  try {rows=jobs.map(job=>({job,result:assess(job,policy)})).sort((a,b)=>group(a)-group(b));}
   catch(error) {message(error.message);return;}
-  $('#count').textContent = `${rows.filter(x=>x.result.eligible).length} rule matches / ${jobs.length} listings`;
+  $('#count').textContent = `${rows.filter(x=>x.result.eligible).length} rule matches / ${rows.filter(x=>x.result.review).length} needs review / ${jobs.length} listings`;
+  let shown=-1;
   for (const {job,result} of rows) {
+    if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these Hacker News posts pass your other rules but state no annual pay. Read each post.`,'review'));
+    shown=group({result});
     const card=node('article','','job');
     card.append(node('p',`${job.company} · ${job.location}${job.remote?' · Remote':''}`),node('h3',job.title));
     card.append(node('p',job.salaryMin ? `${job.currency} ${job.salaryMin.toLocaleString()} – ${job.salaryMax?.toLocaleString() || 'undisclosed'} / year` : 'Annual pay not confirmed','pay'));
-    card.append(node('p',result.eligible?'Matches your rules. Review the full employer requirements.':result.reasons.join(' · '),result.eligible?'':'reasons'));
-    card.append(node('p',`Fetched ${new Date(job.fetchedAt).toLocaleString()} · Unverified until refreshed from employer`,'small'));
-    if (!job.board.startsWith('fictional-')) {const a=node('a','Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
+    card.append(node('p',result.eligible?'Matches your rules. Review the full employer requirements.':result.review?'Needs review: no posted annual pay. Everything else matches.':result.reasons.join(' · '),result.eligible?'':'reasons'));
+    if (job.lowConfidence) card.append(node('p','Unstructured Hacker News post: company, role and place were not read. Read the post.','small'));
+    if (job.provider==='hn') {const d=document.createElement('details');d.append(node('summary','Read the post (plain text)'),node('pre',job.description));card.append(d);
+      try{const u=new URL(job.contact);if(u.protocol==='https:'||u.protocol==='http:'){const c=node('a','Apply link in post ↗');c.href=u.href;c.target='_blank';c.rel='noopener noreferrer nofollow';card.append(c);}}catch{if(job.contact)card.append(node('p',`Contact: ${job.contact}`,'small'));}}
+    card.append(node('p',`Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
+    if (!job.board.startsWith('fictional-')) {const a=node('a',job.provider==='hn'?'Open on Hacker News ↗':'Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
     root.append(card);
   }
 }
@@ -55,6 +63,12 @@ $('#connect').addEventListener('click',async()=>{
 $('#example').addEventListener('click',()=>{jobs=[{version:1,provider:'lever',board:'fictional-example',postingId:'example',id:'lever:fictional-example:example',title:'Fictional JavaScript engineer — example only',company:'Fictional company',location:'United States',remote:true,description:'Example JavaScript position. This is not a real vacancy.',salaryMin:120000,salaryMax:155000,currency:'USD',fetchedAt:Date.now()}];render();message('Fictional example loaded. It cannot be submitted to an employer.');});
 render();
 
+$('#discover-hn').addEventListener('click', async()=>{
+  $('#discover-hn').disabled=true;message('Fetching the Hacker News thread…');
+  try {const r=await discoverHN($('#hn-month').value.trim(),fetch,(n,total)=>message(`Reading Hacker News comments ${n}/${total}…`));
+    jobs=[...new Map([...jobs,...r.jobs].map(j=>[j.id,j])).values()];render();message(`${r.title}: ${r.jobs.length} posts, ${r.jobs.filter(j=>j.salaryMin).length} with a posted annual pay range.${r.failed?` ${r.failed} comments failed to load.`:''}`);
+  }catch(error){message(error.message);}finally{$('#discover-hn').disabled=false;}
+});
 $('#discover').addEventListener('click', async()=>{
   const boards=[...new Set($('#boards').value.split(',').map(x=>x.trim()).filter(Boolean))];
   if (!boards.length || boards.length>8) {message('Enter 1–8 employer board names.');return;}
@@ -72,7 +86,7 @@ $('#share').addEventListener('click',async()=>{
   $('#share').disabled=true;
   try {
     const urls=$('#relays').value.split(',').map(x=>x.trim()).filter(Boolean);
-    const selected=jobs.filter(j=>!j.board.startsWith('fictional-')&&assess(j,policy).eligible).slice(0,25);
+    const selected=jobs.filter(j=>!j.board.startsWith('fictional-')&&j.provider!=='hn'&&assess(j,policy).eligible).slice(0,25);
     if(!selected.length)throw new Error('Find matching employer listings before sharing.');
     message('Refreshing public listings from employers before sharing…');
     const current=[];

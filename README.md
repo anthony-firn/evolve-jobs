@@ -32,16 +32,16 @@ Every listing from Lever, Greenhouse and Ashby also shows its posting age and th
 
 **Hide postings older than N days** (search rule `maxAgeDays`, a whole number of days; blank/absent = off, the default): a listing whose API date is older than N days fails with "Posted over N days ago". A listing with no known date is never hidden by it. In the CLI config, set `"maxAgeDays": 90` inside `policy`.
 
-**More search rules** (all optional, in `policy`): `excludedTitleTerms` fails a title that has any of these words or phrases. Title terms match whole words, so `engineer` does not match "Engineering"; end a term with `*` (`engineer*`) to allow longer words. `country: "US"` fails a listing whose places are all outside the United States (for example "Japan" or "Remote - Canada"). `payRegions` picks the pay tier whose label names one of your places when a posting lists several. A state entry (`"CA"` or `"California"`) matches only that state's code and name in a label, never its cities, so it does not pick a tier for "SF, NYC, LA". List metros yourself: `"SF Bay Area"` (SF, San Francisco, Bay Area, Silicon Valley, San Jose), `"Los Angeles"` (LA), `"San Diego"`, `"NYC"`, `"Seattle"`, `"Austin"`, `"Boston"`, `"Denver"`, `"Chicago"`, `"Washington DC"`; for example `["CA", "SF Bay Area"]`. Text after "outside", "excluding" or "except" names no region, nor does a place a label gives as "New York (within the New York City area)" or "Los Angeles CA". "LA" as a state means Louisiana; for Los Angeles list "Los Angeles". Plain "New York" in a list of cities is not the state of NY. If several tiers match, the lowest is used and the result says so; if none matches, the lowest tier in your currency is used and the result says so. Pay is compared only in `currency` (other currencies are shown as "not compared"), and on-target-earnings ranges are never compared with a base-salary floor. Pay written only in the description is read as a fallback and marked `source: "description"`. `match` shows company, title, link, pay with its tier and source, and the posted date; board listings with no readable pay appear under "needs review", and the same posting listed per country is shown once with its `variants`.
-
 ## Search boards
 
 Name each board as `provider:board`, taken from the employer's careers link (`job-boards.greenhouse.io/<board>`, `jobs.ashbyhq.com/<board>`, `jobs.lever.co/<board>`; a bare name means Lever). Discovery uses each provider's public API and needs no key. In the browser, type the boards into the search box. From a clone:
 
 ```sh
-cp config.example.json config.json    # set your pay floor, title terms, location rules
-node src/cli.js discover greenhouse:employer ashby:employer lever:employer > jobs.json
-node src/cli.js match config.json jobs.json
+mkdir -m 700 private
+cp config.example.json private/config.json    # set your pay floor, title terms, location rules
+chmod 600 private/config.json                 # it can hold your profile; `private/` is git-ignored
+node src/cli.js discover greenhouse:employer ashby:employer lever:employer > private/jobs.json
+node src/cli.js match                          # reads private/config.json and private/jobs.json
 ```
 
 - **Pay** counts only when it is unambiguous. Lever and Ashby must say the interval is annual. Greenhouse ranges carry no interval, so only base-salary ranges of 20,000 or more count. On-target earnings, bonus and equity are ignored. Mixed currencies count as unknown. Pay in the description text is read as a fallback and marked `source: "description"`.
@@ -49,7 +49,7 @@ node src/cli.js match config.json jobs.json
 - Hourly, missing and other-currency pay is excluded or shown for review; nothing is converted. Pay is advertised gross annual base pay, not take-home.
 - Qualification keywords do not establish eligibility. Read the full posting.
 
-The rules below are CLI-only for now.
+These extra rules are CLI-only for now.
 
 **More search rules** (all optional, in `policy`): `excludedTitleTerms` fails a title that has any of these words or phrases. Title terms match whole words, so `engineer` does not match "Engineering"; end a term with `*` (`engineer*`) to allow longer words. `country: "US"` fails a listing whose places are all outside the United States (for example "Japan" or "Remote - Canada"). `payRegions` picks the pay tier whose label names one of your places when a posting lists several. A state entry (`"CA"` or `"California"`) matches only that state's code and name in a label, never its cities, so it does not pick a tier for "SF, NYC, LA". List metros yourself: `"SF Bay Area"` (SF, San Francisco, Bay Area, Silicon Valley, San Jose), `"Los Angeles"` (LA), `"San Diego"`, `"NYC"`, `"Seattle"`, `"Austin"`, `"Boston"`, `"Denver"`, `"Chicago"`, `"Washington DC"`; for example `["CA", "SF Bay Area"]`. Text after "outside", "excluding" or "except" names no region, nor does a place a label gives as "New York (within the New York City area)" or "Los Angeles CA". "LA" as a state means Louisiana; for Los Angeles list "Los Angeles". Plain "New York" in a list of cities is not the state of NY. If several tiers match, the lowest is used and the result says so; if none matches, the lowest tier in your currency is used and the result says so. Pay is compared only in `currency` (other currencies are shown as "not compared"), and on-target-earnings ranges are never compared with a base-salary floor. Pay written only in the description is read as a fallback and marked `source: "description"`. `match` shows company, title, link, pay with its tier and source, and the posted date; board listings with no readable pay appear under "needs review", and the same posting listed per country is shown once with its `variants`.
 
@@ -58,8 +58,8 @@ The rules below are CLI-only for now.
 Pull a month of the [Hacker News hiring thread](https://news.ycombinator.com/submitted?id=whoishiring) into the same matching flow. In the browser use **Load Hacker News thread** (month as `YYYY-MM`, blank for the latest). From the terminal:
 
 ```sh
-node src/cli.js discover-hn 2026-12 > hn.json   # stats go to stderr
-node src/cli.js match config.json hn.json
+node src/cli.js discover-hn 2026-12 > private/hn.json   # stats go to stderr
+node src/cli.js match private/config.json private/hn.json
 ```
 
 The story is found through Algolia and every top-level comment is read from the official Firebase API (Algolia drops some comments). Both allow browser requests, and nothing goes through an EvolveTech server.
@@ -82,7 +82,7 @@ from -1 (the work does real harm) to +1 (it clearly helps), separately from pay 
 
 - **Vetoes.** Weapons that kill, tobacco and nicotine, oil, gas and coal, gambling and predatory lending are out at any
   salary. `apply` never submits a vetoed listing.
-- **Company facts** in a companies file (`companies` in your config) are the real evidence: your own judgment with sources, kept private.
+- **Company facts** in a companies file (`private/companies.json` by default) are the real evidence: your own judgment with sources, kept private.
   Postings only hint. Benefits boilerplate is ignored, and a positive category needs two different phrases. A veto
   needs one phrase, so expect the odd false alarm; a company entry with `"clears": ["gambling"]` settles it.
 - **Karma-adjusted pay** = pay × (1 + `exchangeRate` × score). At the default 0.25, a +0.8 health-care role at $160K
@@ -99,7 +99,7 @@ from -1 (the work does real harm) to +1 (it clearly helps), separately from pay 
 ```
 
 ```sh
-npm run jobs -- rank config.json jobs.json   # eligible first, by karma-adjusted pay, with reasons
+npm run jobs -- rank private/config.json private/jobs.json   # eligible first, by karma-adjusted pay, with reasons
 ```
 
 Categories, weights and phrases live in `src/impact.js` and can be overridden under `policy.impact.categories`.
@@ -107,7 +107,7 @@ Every number is a value judgment. Change them to match yours.
 
 ## Run it yourself
 
-The browser app is a static site with a Rust/WASM matching engine. It needs Node.js 22.13+, Rust and the WASM target:
+The browser app is a static site with a Rust/WASM matching engine. It needs Node.js 22.13+, Rust with the WASM target, and Python 3:
 
 ```sh
 git clone https://github.com/anthony-firn/evolve-jobs.git
@@ -123,6 +123,7 @@ Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `c
 ## Privacy
 
 - Posting checks and board search go straight from your browser (or terminal) to Greenhouse, Lever and Ashby. Hacker News threads go to Algolia and the official Firebase API.
+- Relays are optional and off until you connect; relays you choose see your IP address and your listing requests.
 - There is no Evolve Jobs account, database or matching service.
 - Optional sharing: **Share matched public listings** (and `relay-publish`) sends up to 25 public listing fields as signed Nostr events to relays you choose, using an ephemeral session key. It never sends rules, a profile or history. See [protocol and privacy](docs/protocol.md).
 
@@ -130,17 +131,19 @@ Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `c
 
 This part is a prototype, tested only against local fixtures. No real application was submitted during development. It is separate from checking and search, and none of the above needs it.
 
-**What it does.** A Chromium extension (not in a store; build it with `npm run build` and load `dist/extension` unpacked, or use the ZIP from the workspace) fills and submits the standard Lever hosted application form from a saved profile, PDF résumé and exact-label answers. An optional Node worker (`node src/cli.js apply`, needs `npx playwright install chromium`) does the same in a visible browser. Greenhouse and Ashby listings are search-only; apply to them by hand. Hacker News listings are never applied to.
+**What it does.** A Chromium extension (not in a store; build it with `npm run build` and load `dist/extension` unpacked, or download the ZIP from the workspace; unzip it, open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and select the `extension` folder) fills and submits the standard Lever hosted application form from a saved profile, PDF résumé and exact-label answers. An optional Node worker (`node src/cli.js apply`, needs `npx playwright install chromium`) does the same in a visible browser. Greenhouse and Ashby listings are search-only; apply to them by hand. Hacker News listings are never applied to.
 
 **What you control.**
 - You export an application plan from the workspace, import it into the extension, and enable specific employer boards. Nothing applies to a board you have not enabled.
 - Starting the queue (**Start application queue**, or running `apply`) is your authorization to submit to matching roles on those boards without a further per-application confirmation. There is a **Stop queue** button.
 - A daily cap of 1 to 25 attempts per UTC day is required (3 by default in the panel); every attempt counts, including ones that stop early.
 - You must tick that your profile and answers are truthful. The profile stays in `chrome.storage.local` (the worker keeps it in a local config file); it goes only to the employer's form. The extension's host permissions are the Lever public API and Lever hosted forms.
+- It has no external messaging bridge and opens fresh tabs for enabled employers only. Each job is fetched from the employer again just before its form is opened.
+- The worker uses a fresh visible Chromium session; it does not read your personal browser's passwords or cookies.
 - It stops on any unknown field, unanswered visible field, consent control, extra document request, CAPTCHA, unexpected URL or unrecognized submit control. It never retries an attempt: interrupted or unconfirmed ones are marked `uncertain`, so check the employer before trying again.
 - Duplicate protection is kept in the extension's history (browser) or a local SQLite file (worker). Clearing it, or using a second client for the same search, loses that protection.
 
-Employers may not welcome automated applications, and their terms may restrict them. Check before you enable one. Worker setup and config fields are in `config.example.json`.
+Employers may not welcome automated applications, and their terms may restrict them. Check before you enable one. Worker config fields are in `config.example.json`; keep `private/config.json` readable only by you (`chmod 600`), since it holds your profile.
 
 ## Development
 

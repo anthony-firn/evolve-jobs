@@ -48,6 +48,13 @@ export function htmlText(html) {
     .replace(/<(br|\/p|\/li|\/h[1-6]|\/div|\/ul|\/ol)\b[^>]*>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<[^>]*>/g, ' '))
     .replace(/[ \t ]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
 }
+// Posting dates come only from the employer API's own fields and are kept with the field's name, so a date is never
+// shown without saying what it is. A missing, unparsable or future date is unknown (null), never a guess.
+export function apiDate(value, field, now = Date.now()) {
+  const at = typeof value === 'number' ? value : typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) ? Date.parse(value) : NaN;
+  return Number.isFinite(at) && at >= Date.UTC(2000, 0, 1) && at <= now + 300000 ? {at, field} : null;
+}
+const dateFields = (posted, updated, payField = false) => ({payField,listedAt: posted?.at ?? null, listedField: posted?.field ?? null, updatedAt: updated?.at ?? null, updatedField: updated?.field ?? null});
 export const listing = (provider, board, id, fields, now) => {
   const [url, applyUrl] = PAGES[provider](board, id);
   return {version: 1, id: `${provider}:${board}:${id}`, provider, board, postingId: id, company: board, ...fields,
@@ -65,10 +72,11 @@ export function normalize(board, post, now = Date.now()) {
   boardURL(board);
   if (!POSTING_ID.lever.test(post.id)) throw new Error('Invalid posting ID');
   const salary = post.salaryRange || {};
-  const annual = ['per-year', 'per-year-salary'].includes(salary.interval);
+  const annual = ['per-year', 'per-year-salary'].includes(salary.interval) && /^[A-Z]{3}$/.test(salary.currency || ''); // an unvalidated currency string could carry terminal escapes
   return {
     ...listing('lever', board, post.id, {
       title: post.text, location: post.categories?.location, remote: post.workplaceType === 'remote',
+      ...dateFields(apiDate(post.createdAt, 'createdAt', now), null, !!post.salaryRange),
       description: [post.descriptionPlain, ...(post.lists || []).map(x => x.content?.replace(/<[^>]*>/g, ' ')), post.additionalPlain].filter(Boolean).join('\n'),
     }, now),
     salaryMin: annual && Number.isFinite(salary.min) && salary.min > 0 ? salary.min : null,
@@ -96,7 +104,7 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   // can sit under a "Remote, United States" office), so they are used only when no location is posted.
   const places = post.location?.name ? [post.location.name] : (post.offices || []).map(o => o?.name).filter(Boolean);
   return {...listing('greenhouse', board, id, {
-    title: post.title, location: places.join('; '), remote: places.some(p => /\bremote\b/i.test(p) && !/\b(no|non|not)[- ]remote|remote (is )?not (available|offered|possible)|hybrid|on-?site|in[- ]person|remote\s*\d/i.test(p)), description: htmlText(post.content),
+    title: post.title, location: places.join('; '), ...dateFields(apiDate(post.first_published, 'first_published', now), apiDate(post.updated_at, 'updated_at', now), all.length > 0), remote: places.some(p => /\bremote\b/i.test(p) && !/\b(no|non|not)[- ]remote|remote (is )?not (available|offered|possible)|hybrid|on-?site|in[- ]person|remote\s*\d/i.test(p)), description: htmlText(post.content),
   }, now), ...pay};
 }
 export function normalizeAshby(board, post, now = Date.now()) {
@@ -108,13 +116,13 @@ export function normalizeAshby(board, post, now = Date.now()) {
     ? annualRange(salary.map(c => ({min: c.minValue, max: c.maxValue, currency: c.currencyCode}))) : annualRange([]);
   const places = [post.location, ...(post.secondaryLocations || []).map(l => typeof l === 'string' ? l : l?.location), post.address?.postalAddress?.addressCountry].filter(Boolean);
   return {...listing('ashby', board, post.id, {
-    title: post.title, location: [...new Set(places)].join('; '), // Live Ashby sends isRemote: true together with workplaceType 'Hybrid'; the workplace type is the stricter field.
+    title: post.title, location: [...new Set(places)].join('; '), ...dateFields(apiDate(post.publishedAt, 'publishedAt', now), null, (post.compensation?.summaryComponents || []).some(c => c.compensationType === 'Salary')), // Live Ashby sends isRemote: true together with workplaceType 'Hybrid'; the workplace type is the stricter field.
     remote: post.workplaceType ? post.workplaceType === 'Remote' : post.isRemote === true,
     description: post.descriptionPlain || htmlText(post.descriptionHtml),
   }, now), ...pay};
 }
 const NORMALIZE = {lever: normalize, greenhouse: normalizeGreenhouse, ashby: normalizeAshby};
-export async function discover(spec, request = fetch) {
+export async function discover(spec, request = fetch, now = Date.now()) {
   const {provider, board} = parseBoard(spec);
   if (provider === 'hn') throw new Error('Load Hacker News threads with the Hacker News source (CLI: discover-hn [YYYY-MM])');
   const res = await request(API[provider](board), {signal: AbortSignal.timeout(20000), redirect: 'error'});
@@ -122,7 +130,7 @@ export async function discover(spec, request = fetch) {
   const data = await res.json();
   const rows = provider === 'lever' ? data : data?.jobs;
   if (!Array.isArray(rows) || rows.length > 20000) throw new Error('Invalid board response');
-  return rows.map(row => NORMALIZE[provider](board, row)).filter(Boolean);
+  return rows.map(row => NORMALIZE[provider](board, row, now)).filter(Boolean);
 }
 export function validatePolicy(p) {
   if (!Number.isFinite(p.minAnnual) || p.minAnnual <= 0 || !/^[A-Z]{3}$/.test(p.currency || '')) throw new Error('Set a positive annual pay floor and ISO currency');
@@ -130,6 +138,7 @@ export function validatePolicy(p) {
     if (!Array.isArray(p[key]) || p[key].some(x => typeof x !== 'string' || !x.trim())) throw new Error(`Invalid ${key}`);
   }
   if (!p.titleTerms.length || !p.requiredTerms.length || (!p.remoteOnly && !p.locations.length)) throw new Error('Set role, qualification and location rules');
+  if (p.maxAgeDays !== undefined && (!Number.isInteger(p.maxAgeDays) || p.maxAgeDays < 1 || p.maxAgeDays > 3650)) throw new Error('Maximum posting age must be a whole number of days, or left off');
   if (p.impact !== undefined) impactPolicy(p.impact);
   return p;
 }
@@ -153,6 +162,12 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
     const ago = now - job.postedAt; // a missing or future date (an imported file can say anything) is unknown, not fresh
     if (!Number.isFinite(job.postedAt) || ago < -300000) reasons.push('Posted date unknown');
     else if (ago > STALE_DAYS * 86400000) reasons.push(`Posted over ${STALE_DAYS} days ago`);
+  }
+  // Optional "hide postings older than N days" (off unless set). Only a date the employer's API supplied counts, so a
+  // listing with no known date is never hidden by it.
+  if (policy.maxAgeDays !== undefined) {
+    const posted = job.listedAt ?? job.postedAt;
+    if (Number.isFinite(posted) && now - posted > policy.maxAgeDays * 86400000) reasons.push(`Posted over ${policy.maxAgeDays} days ago`);
   }
   if (!policy.titleTerms.some(x => matcher.contains(job.title.toLowerCase(), x.toLowerCase()))) reasons.push('Role does not match');
   if (!policy.requiredTerms.every(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Qualification keywords missing');

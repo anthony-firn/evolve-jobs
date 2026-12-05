@@ -84,3 +84,40 @@ test('Hacker News source groups posts without pay for review, renders text only 
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('Check a posting works under the real CSP with mocked employer responses, shows dated fields and hides old postings',async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const cors={'access-control-allow-origin':'*'},ago=n=>new Date(Date.now()-n*86400000).toISOString();
+    const requested=[];
+    await page.route('https://boards-api.greenhouse.io/**',route=>{requested.push(route.request().url());return route.fulfill({headers:cors,json:{jobs:[
+      {id:111,title:'Staff Engineer <img src=x onerror=alert(1)>',first_published:ago(200.5),updated_at:ago(2),location:{name:'Remote - USA'},offices:[],content:'javascript',pay_input_ranges:[]},
+      {id:222,title:'Staff Engineer <img src=x onerror=alert(1)>',first_published:ago(5),updated_at:ago(5),location:{name:'Remote - USA'},offices:[],content:'javascript',pay_input_ranges:[]}]}});});
+    await page.route('https://jobs.lever.co/**',route=>route.abort());
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.locator('#check-url').fill('https://evil.test/jobs.lever.co/acme/abc');await page.locator('#check').click();
+    assert.match(await page.locator('#check-result').textContent(),/Not a supported posting link/);
+    assert.equal(requested.length,0,'a rejected link makes no request');
+    await page.locator('#check-url').fill('https://job-boards.greenhouse.io/acme/jobs/111');await page.locator('#check').click();
+    await page.waitForFunction(()=>/^Live/.test(document.querySelector('#check-result').textContent));
+    const text=await page.locator('#check-result').textContent();
+    assert.match(text,/\[first_published\]/);assert.match(text,/\[updated_at\]/);
+    assert.match(text,/Open 90\+ days: posted 200 days ago/);assert.match(text,/Updated recently but posted long ago/);assert.match(text,/\(UTC\)/);assert.match(text,/No pay in the API's pay field/);
+    assert.match(text,/same title at this company: 1 at the same location, 0 at other locations/);
+    assert.equal(await page.locator('#check-result img').count(),0);
+    assert.equal(requested.length,1);assert.match(requested[0],/boards\/acme\/jobs/);
+    await page.locator('#check-url').fill('https://boards.greenhouse.io/acme/jobs/999');await page.locator('#check').click();
+    await page.waitForFunction(()=>/^Not found/.test(document.querySelector('#check-result').textContent));
+    // Listings show their age and field name; the age rule hides old ones, and is off until set.
+    await page.locator('[name=minAnnual]').fill('1');await page.locator('[name=titleTerms]').fill('engineer');await page.locator('[name=requiredTerms]').fill('javascript');
+    await page.locator('#boards').fill('greenhouse:acme');await page.locator('#discover').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Fetched 2'));
+    const list=await page.locator('#listings').textContent();
+    assert.match(list,/Posted .*\(200 days ago\) · from the employer’s first_published field/);
+    assert.match(await page.locator('#listings .job p.small[title]').first().getAttribute('title'),/Greenhouse first_published/);
+    await page.locator('[name=maxAgeDays]').fill('90');await page.locator('#rules button').click();
+    assert.match(await page.locator('#listings').textContent(),/Posted over 90 days ago/);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

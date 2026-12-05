@@ -1,6 +1,6 @@
 import {loadMatcher} from '../src/wasm.js';
 import {assess, parsePublicJob, discover, setMatcher, REVIEW_GROUP} from '../src/core.js';
-import {checkPosting, checkLines, FIELD_HELP} from '../src/posting.js';
+import {checkPosting, checkLines, formatDate, FIELD_HELP} from '../src/posting.js';
 import {discoverHN} from '../src/hn.js';
 import {generateSecretKey} from 'nostr-tools';
 import {publish, receive} from '../src/network.js';
@@ -47,7 +47,7 @@ function render() {
       let u=null;if(live.has(job)&&job.contact)try{u=new URL(job.contact);}catch{u=null;}
       if(u&&(u.protocol==='https:'||u.protocol==='http:')){const c=node('a','First link in the post ↗');c.href=u.href;c.target='_blank';c.rel='noopener noreferrer nofollow';card.append(c);}
       else if(job.contact)card.append(node('p',`Contact in post (not a link): ${job.contact}`,'small'));}
-    if (job.listedAt) {const p=node('p',`Posted ${new Date(job.listedAt).toLocaleDateString()} (${Math.max(0,Math.floor((Date.now()-job.listedAt)/86400000))} days ago) · from the employer’s ${job.listedField} field${job.updatedAt?` · updated ${new Date(job.updatedAt).toLocaleDateString()} (${job.updatedField})`:''}`,'small');p.title=[FIELD_HELP[job.listedField],job.updatedAt&&FIELD_HELP[job.updatedField]].filter(Boolean).join(' ');card.append(p);}
+    if (job.listedAt) {const p=node('p',`Posted ${formatDate(job.listedAt)} (${Math.max(0,Math.floor((Date.now()-job.listedAt)/86400000))} days ago) · from the employer’s ${job.listedField} field${job.updatedAt?` · updated ${formatDate(job.updatedAt)} (${job.updatedField})`:''}`,'small');p.title=[FIELD_HELP[job.listedField],job.updatedAt&&FIELD_HELP[job.updatedField]].filter(Boolean).join(' ');card.append(p);}
     else if (job.provider!=='hn') card.append(node('p','Posting date not available (imported, or not given by the employer’s API).','small'));
     card.append(node('p',`${job.provider==='hn'&&job.postedAt?`Posted ${new Date(job.postedAt).toLocaleDateString()} · `:''}Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
     if (!job.board.startsWith('fictional-')) {const a=node('a',job.provider==='hn'?'Open on Hacker News ↗':'Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}

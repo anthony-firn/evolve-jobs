@@ -103,8 +103,8 @@ test('Check a posting works under the real CSP with mocked employer responses, s
     await page.waitForFunction(()=>/^Live/.test(document.querySelector('#check-result').textContent));
     const text=await page.locator('#check-result').textContent();
     assert.match(text,/\[first_published\]/);assert.match(text,/\[updated_at\]/);
-    assert.match(text,/Open 90\+ days: posted 200 days ago/);assert.match(text,/Updated recently but posted long ago/);assert.match(text,/No posted pay read/);
-    assert.match(text,/Other open postings with the same title at this company: 1/);
+    assert.match(text,/Open 90\+ days: posted 200 days ago/);assert.match(text,/Updated recently but posted long ago/);assert.match(text,/\(UTC\)/);assert.match(text,/No pay in the API's pay field/);
+    assert.match(text,/same title at this company: 1 at the same location, 0 at other locations/);
     assert.equal(await page.locator('#check-result img').count(),0);
     assert.equal(requested.length,1);assert.match(requested[0],/boards\/acme\/jobs/);
     await page.locator('#check-url').fill('https://boards.greenhouse.io/acme/jobs/999');await page.locator('#check').click();

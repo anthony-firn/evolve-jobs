@@ -126,7 +126,7 @@ The story is found through Algolia and every top-level comment is read from the 
 
 ## Is this posting still real?
 
-Job seekers lose applications to postings that are old, repeated or already gone. Research on company career pages found roughly a quarter to a third of postings open for 90+ days, and some places (New York, for one) now regulate "ghost jobs". This tool reads only what the employer's own public API says; it cannot tell whether a company is really hiring.
+Job seekers can lose applications to postings that are old, repeated or already gone. This tool reads only what the employer's own public API says; it cannot tell whether a company is really hiring.
 
 ```sh
 node src/cli.js check https://job-boards.greenhouse.io/<company>/jobs/<id>   # exit 2 if the posting is not listed
@@ -137,10 +137,11 @@ In the browser use **Check a posting**. Accepted links: `jobs.lever.co/<company>
 - **Live or not found.** "Not found" means the posting is not in the board's current public listings: closed, filled, unlisted or a wrong link.
 - **Posted and updated dates, with the API field each came from.** A date is shown only if the API supplied it; otherwise the tool says so and never estimates one.
   - Lever `createdAt`: when the posting was created. A reposted job is a new posting with a new date.
-  - Greenhouse `first_published`: when the job was first published on the board. `updated_at`: the last time the job was changed; any edit counts, so a recent value is not proof of a fresh opening.
+  - Greenhouse `first_published`: when the job was first published on the board. `updated_at`: the last time the job was changed; any edit counts, and one change can touch many postings on a board at once, so a recent value is not proof of a fresh opening.
   - Ashby `publishedAt`: when the posting was published. Ashby's public API has no last-updated date.
-- **Posted pay**, read with the same conservative rules as discovery, **location and remote**, and **how many other open postings at that company have the same title** (several hires, or possibly an evergreen or repeated opening; the listing does not say).
-- **Plain flags:** "Open 90+ days"; "Updated recently but posted long ago" (updated within 14 days, posted 90+ days ago and more than 30 days apart); "No posted pay read" (some US states and cities require pay ranges in postings; the tool does not check whether a rule applies and gives no legal advice); "No posting date".
+- **Posted pay**, read with the same conservative rules as discovery, **location and remote**, and **how many other open postings at that company have the same title**, counted separately for the same location (several hires, or possibly an evergreen or repeated opening; the listing does not say) and other locations (usually the same role elsewhere).
+- **Plain flags:** "Open 90+ days"; "Updated recently but posted long ago" (updated within 14 days, posted 90+ days ago and more than 30 days apart; left out when 25% or more of the board, and at least 3 postings, share the same update day, because that is a board-wide change; the Updated line says so); the same title at the same location; and a pay note. The pay note distinguishes "Pay is posted but not as a plain annual base range" (the API has a pay range that is on-target earnings, commission, hourly and so on), "No pay in the API's pay field" and "No posting date". Pay-transparency rules differ by place; the tool does not check whether one applies and gives no legal advice.
+- **Dates are UTC** in both the check and the listing cards, so the same posting shows the same day. Employer text is stripped of terminal control and direction-changing characters before it is printed.
 
 Every listing from Lever, Greenhouse and Ashby also shows its posting age and the field name (hover for what it means). Imported and relayed listings carry no dates, because peers could invent them.
 

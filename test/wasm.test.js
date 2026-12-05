@@ -15,6 +15,6 @@ test('compiled WASM matches Unicode-lowercased role and qualification text, pres
     const job=normalize('fixture',{id:'job',text:'Développeur',descriptionPlain:'JavaScript',workplaceType:'remote',salaryRange:{min:120000,max:140000,currency:'USD',interval:'per-year-salary'}});
     const policy={minAnnual:100000,currency:'USD',titleTerms:['développeur'],requiredTerms:['javascript'],excludedTerms:[],locations:[],remoteOnly:true};
     assert.equal(assess(job,policy).eligible,true);
-    assert.equal(assess({...job,salaryMin:90000},policy).eligible,false);
+    assert.equal(assess({...job,salaryMin:90000,payTiers:[]},policy).eligible,false);
   }finally{globalThis.fetch=original;}
 });

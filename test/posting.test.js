@@ -20,7 +20,7 @@ test('dates come only from the API fields, with the field name; bad or future da
   for (const bad of [undefined, null, '', 'yesterday', '2026-13-45', 0, -5, NaN, {}, day(-2)]) assert.equal(apiDate(bad, 'x', NOW), null, String(bad));
 });
 
-test('normalizers keep each provider\'s posting dates and field names; relay copies carry none', () => {
+test('normalizers keep each provider\'s posting dates and field names; relay copies keep the date and its field name', () => {
   const rows = [
     ['lever', 'createdAt', null, [lever('abc-1', 'Engineer', day(120))]],
     ['greenhouse', 'first_published', 'updated_at', {jobs: [gh(11, 'Engineer', iso(200), iso(3))]}],
@@ -33,7 +33,7 @@ test('normalizers keep each provider\'s posting dates and field names; relay cop
     assert.equal(j.updatedField, upd); // Ashby: the API has no update date, so a stray updatedAt is not read
     assert.equal(j.updatedAt == null, upd === null);
     const copy = parsePublicJob(publicJob(j));
-    assert.equal(copy.listedAt, undefined);
+    assert.deepEqual([copy.listedAt, copy.listedField, copy.updatedAt], [j.listedAt, field, j.updatedAt]);
   }));
 });
 
@@ -131,7 +131,7 @@ test('pay messages: pay posted but not plain base, empty pay field, and no law s
   // Anthropic-shaped: a range exists but its title says it is not plain base. Discord-shaped: on-target earnings.
   const anth = gh(1, 'Engineer', iso(10), iso(10), {pay_input_ranges: [{min_cents: 19000000, max_cents: 23000000, currency_type: 'USD', title: 'Annual Salary', blurb: 'The range may also include on-target earnings or commission.'}]});
   const disc = gh(2, 'Account Executive', iso(10), iso(10), {pay_input_ranges: [{min_cents: 27200000, max_cents: 30600000, currency_type: 'USD', title: 'OTE Range', blurb: ''}]});
-  const none = gh(3, 'Designer', iso(10), iso(10), {content: 'We pay $135,000 - $200,000/year.'});
+  const none = gh(3, 'Designer', iso(10), iso(10), {content: 'We pay up to $135,000 per year.'});
   const noneNoAmount = gh(4, 'Writer', iso(10), iso(10));
   const board = fake({jobs: [anth, disc, none, noneNoAmount]});
   const flags = async id => (await checkPosting(`https://boards.greenhouse.io/acme/jobs/${id}`, board, NOW)).flags.join('\n');

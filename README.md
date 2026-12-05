@@ -30,7 +30,7 @@ npm run build
 python3 -m http.server 8080 --directory dist/site
 ```
 
-Open http://localhost:8080. You can load `dist/extension` directly as an unpacked Chromium extension. The site and extension are static artifacts: serve `dist/site` from any HTTPS static host. The browser app requires `connect-src 'self' https://api.lever.co wss:` and `script-src 'self' 'wasm-unsafe-eval'`; no inline scripts, external fonts or cloud inference are used. The extension has its own WASM-enabled CSP.
+Open http://localhost:8080. You can load `dist/extension` directly as an unpacked Chromium extension. The site and extension are static artifacts: serve `dist/site` from any HTTPS static host. The browser app requires `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com wss:` and `script-src 'self' 'wasm-unsafe-eval'`; no inline scripts, external fonts or cloud inference are used. The extension has its own WASM-enabled CSP.
 
 ## Optional Node worker
 

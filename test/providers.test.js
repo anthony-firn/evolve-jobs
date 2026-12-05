@@ -11,7 +11,7 @@ const greenhouse = (patch = {}) => ({
   offices: [{name: 'Remote, United States'}], absolute_url: 'https://evil.test/steal',
   content: '&lt;h3&gt;About us&lt;/h3&gt;&lt;p&gt;We build Python &amp;amp; TypeScript data systems.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Own pipelines&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Benefits: medical, dental&lt;/p&gt;',
   pay_input_ranges: [{min_cents: 16500000, max_cents: 21000000, currency_type: 'USD', title: 'Base Salary Range', blurb: ''},
-    {min_cents: 1500000, max_cents: 2800000, currency_type: 'USD', title: 'On-Target Earnings', blurb: ''}],
+    {min_cents: 1500000, max_cents: 2800000, currency_type: 'USD', title: 'Annual bonus', blurb: ''}],
   ...patch,
 });
 const ashby = (patch = {}) => ({
@@ -69,6 +69,10 @@ test('Ashby: annual salary components only, unlisted jobs dropped, canonical URL
   assert.equal(normalizeAshby('resend', hourly, now).salaryMin, null);
   assert.equal(normalizeAshby('resend', ashby({compensation: null}), now).salaryMin, null);
   assert.equal(normalizeAshby('resend', ashby({isRemote: false, workplaceType: 'Hybrid'}), now).remote, false);
+  // Live shape: Ashby sends isRemote true with workplaceType Hybrid.
+  assert.equal(normalizeAshby('resend', ashby({isRemote: true, workplaceType: 'Hybrid'}), now).remote, false);
+  assert.equal(normalizeAshby('resend', ashby({isRemote: true, workplaceType: 'OnSite'}), now).remote, false);
+  assert.equal(normalizeAshby('resend', ashby({isRemote: true, workplaceType: undefined}), now).remote, true);
 });
 
 test('discover calls each provider’s public API and reads its response shape', async () => {
@@ -109,4 +113,23 @@ test('htmlText decodes entities once per layer and survives malformed ones', () 
   assert.equal(htmlText('&lt;p&gt;A &amp;amp; B&lt;/p&gt;'), 'A & B');
   assert.equal(htmlText('<p>x &#99999999; y &#x41;</p>'), 'x y A');
   assert.equal(htmlText('<script>alert(1)</script><p>ok</p>'), 'ok');
+});
+
+test('Greenhouse: an OTE note on one range makes the whole posting’s pay unknown (Databricks shape)', () => {
+  const r = (title, blurb) => ({min_cents: 27200000, max_cents: 37400000, currency_type: 'USD', title, blurb});
+  const pay = ranges => normalizeGreenhouse('acme', greenhouse({pay_input_ranges: ranges}), now).salaryMin;
+  const note = 'This range represents the expected base salary range for non-commissionable roles or on-target earnings for commissionable roles.';
+  assert.equal(pay([r('Zone 1 Pay Range', note), r('Zone 2 Pay Range', '')]), null);
+  assert.equal(pay([r('Zone 2 Pay Range', ''), r('Zone 1 Pay Range', note)]), null);
+  assert.equal(pay([r('Total compensation', ''), r('Zone 2', '')]), null);
+  // Boilerplate no longer discards real base pay.
+  assert.equal(pay([r('Annual base salary range (excluding equity and bonus):', '')]), 272000);
+  assert.equal(pay([r('Pay range', 'We offer a competitive salary and equity package.')]), 272000);
+  assert.equal(pay([r('Equity range', ''), r('Base Salary Range', '')]), 272000);
+});
+
+test('Greenhouse remote respects negation and hybrid wording', () => {
+  const remote = name => normalizeGreenhouse('acme', greenhouse({location: {name}}), now).remote;
+  for (const bad of ['New York, NY (No remote)', 'Non-remote - Austin, TX', 'Hybrid (remote 2 days/week) - Seattle']) assert.equal(remote(bad), false, bad);
+  assert.equal(remote('Remote - USA'), true);
 });

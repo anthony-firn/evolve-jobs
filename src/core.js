@@ -79,14 +79,21 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   if (!POSTING_ID.greenhouse.test(id)) throw new Error('Invalid posting ID');
   // Greenhouse ranges carry no pay interval. Keep base-salary ranges only, and treat anything under 20,000 as
   // hourly or monthly (unknown): misreading can only make pay look lower, never clear a floor it shouldn't.
-  const base = (post.pay_input_ranges || []).filter(r => !/on.?target|\bote\b|commission|bonus|equity|variable|hour|month/i.test(`${r.title || ''} ${r.blurb || ''}`));
+  // Employers put the on-target-earnings note on one range's blurb only, so the rule applies to the whole posting:
+  // if any range mentions OTE, commission, variable or total pay, no range can be trusted as base.
+  const all = post.pay_input_ranges || [];
+  const total = /on.?target|\bote\b|commission|variable|total (comp|cash|pay)|\btc\b|all.in|hour|month/i;
+  const noBase = all.some(r => total.test(`${r.title || ''} ${r.blurb || ''}`));
+  // Bonus or equity ranges are dropped by title only (boilerplate blurbs like "salary and equity package" are fine),
+  // unless the title says it is the base ("Annual base salary range (excluding equity and bonus)").
+  const base = noBase ? [] : all.filter(r => !/bonus|equity/i.test(r.title || '') || /\bbase\b|excluding/i.test(r.title || ''));
   const ranges = base.map(r => ({min: r.min_cents / 100, max: r.max_cents / 100, currency: r.currency_type}));
   const pay = ranges.every(r => r.min >= 20000) ? annualRange(ranges) : annualRange([]);
   // The posted location is what the candidate sees. Office names are internal groupings (a "Remote - Canada" role
   // can sit under a "Remote, United States" office), so they are used only when no location is posted.
   const places = post.location?.name ? [post.location.name] : (post.offices || []).map(o => o?.name).filter(Boolean);
   return {...listing('greenhouse', board, id, {
-    title: post.title, location: places.join('; '), remote: places.some(p => /\bremote\b/i.test(p)), description: htmlText(post.content),
+    title: post.title, location: places.join('; '), remote: places.some(p => /\bremote\b/i.test(p) && !/\b(no|non)[- ]remote|hybrid|on-?site|in[- ]person|remote\s*\d/i.test(p)), description: htmlText(post.content),
   }, now), ...pay};
 }
 export function normalizeAshby(board, post, now = Date.now()) {
@@ -98,7 +105,8 @@ export function normalizeAshby(board, post, now = Date.now()) {
     ? annualRange(salary.map(c => ({min: c.minValue, max: c.maxValue, currency: c.currencyCode}))) : annualRange([]);
   const places = [post.location, ...(post.secondaryLocations || []).map(l => typeof l === 'string' ? l : l?.location), post.address?.postalAddress?.addressCountry].filter(Boolean);
   return {...listing('ashby', board, post.id, {
-    title: post.title, location: [...new Set(places)].join('; '), remote: post.isRemote === true || post.workplaceType === 'Remote',
+    title: post.title, location: [...new Set(places)].join('; '), // Live Ashby sends isRemote: true together with workplaceType 'Hybrid'; the workplace type is the stricter field.
+    remote: post.workplaceType ? post.workplaceType === 'Remote' : post.isRemote === true,
     description: post.descriptionPlain || htmlText(post.descriptionHtml),
   }, now), ...pay};
 }

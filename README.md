@@ -8,7 +8,7 @@ A free, self-hostable job-search and application tool from EvolveTech. Set a pay
 
 Use the browser workspace at [evolvetech.dev](https://www.evolvetech.dev/play/evolve-jobs/) or host the static files anywhere, including localhost. No hosted backend, résumé API, EvolveTech login or Node worker is required. The Rust/WASM engine runs text and pay matching on your device; JavaScript handles UI, networking and browser APIs. The workspace caches its own assets for offline use after the first successful load. Live discovery and applications still require network access.
 
-1. Search employer boards (`greenhouse:company`, `ashby:company` or `lever:company`), or import listing files / connect to your chosen Nostr relays.
+1. Search employer boards (`greenhouse:company`, `ashby:company` or `lever:company`), load a Hacker News hiring thread, or import listing files / connect to your chosen Nostr relays.
 2. Set your pay, qualification, role and location rules. Review full requirements; keywords do not establish eligibility.
 3. Download the companion extension ZIP from the workspace. Unzip it, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the extracted `extension` directory. This prototype is not in a browser extension store.
 4. Export an **application plan** from the workspace and import it into the extension panel (opened from the extension toolbar icon).
@@ -30,7 +30,7 @@ npm run build
 python3 -m http.server 8080 --directory dist/site
 ```
 
-Open http://localhost:8080. You can load `dist/extension` directly as an unpacked Chromium extension. The site and extension are static artifacts: serve `dist/site` from any HTTPS static host. The browser app requires `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com wss:` and `script-src 'self' 'wasm-unsafe-eval'`; no inline scripts, external fonts or cloud inference are used. The extension has its own WASM-enabled CSP.
+Open http://localhost:8080. You can load `dist/extension` directly as an unpacked Chromium extension. The site and extension are static artifacts: serve `dist/site` from any HTTPS static host. The browser app requires `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:` and `script-src 'self' 'wasm-unsafe-eval'`; no inline scripts, external fonts or cloud inference are used. The extension has its own WASM-enabled CSP.
 
 ## Optional Node worker
 
@@ -101,6 +101,28 @@ python3 -m http.server 8080 --directory dist/site
 ```
 
 Open http://localhost:8080. Rules are stored in this browser's localStorage; listings are held in memory until exported. No network request occurs until you explicitly search employer boards, connect to relays or follow a link. The sample listing is visibly fictional. The workspace supports direct employer discovery, JSON imports, matching, source links, exports and relay discovery. Applications use the companion extension or optional local worker; the public website never receives your résumé.
+
+## Hacker News "Who is hiring?"
+
+Pull a month of the [Hacker News hiring thread](https://news.ycombinator.com/submitted?id=whoishiring) into the same matching flow. In the browser use **Load Hacker News thread** (month as `YYYY-MM`, blank for the latest). From the terminal:
+
+```sh
+node src/cli.js discover-hn 2026-12 > private/hn.json   # stats go to stderr
+node src/cli.js match private/config.json private/hn.json
+```
+
+The story is found through Algolia and every top-level comment is read from the official Firebase API (Algolia drops some comments). Both allow browser requests, and nothing goes through an EvolveTech server.
+
+- **One comment, one listing.** Company, roles, place, remote flag, apply link or email and posted time come from the pipe-separated first line (`Company | Role | Place | REMOTE | $150k-$190k`). The full text stays on the card ("Read the post"), shown as plain text only; HTML is never rendered. The source link is the comment itself.
+- **Pay is read from the first line only,** and only for one annual range in one stated currency (`$150k–$190k`, `€80k–€95k`, `150-190k USD`). A single figure, `up to`, hourly or monthly pay, total compensation or OTE without a base, several ranges (other roles or regions), or no currency count as no pay. Nothing is converted or annualized. A bare `$` is read as USD unless the header names another dollar (CAD, Canada, Australia, Toronto...); letters before the `$` (`NT$`, `MX$`, `S$`, `R$`, `CA$`) mean another currency. Total pay (`TC`, `OTE`, `all-in`, commission) counts only when "base" sits right next to the range. If the header holds any other pay figure, a role qualifier like `(staff)`, or several roles with one range, pay counts as unknown, because one role's range must not be applied to all. Headers are cut at 1,000 characters before parsing.
+- **Remote** is claimed only when the place text says remote and nowhere says on-site, hybrid, in person, "mostly" or "remote: no". "ONSITE / REMOTE (US)" and "Remote | ONSITE" are not remote. Where remote is allowed (US only, except some states) is not read; open the post.
+- **Posts without pay do not weaken the pay floor.** A post that passes every other rule but names no annual pay appears under **needs review (pay not posted or not read)**, in the browser and in `match` output (`"group"`), never as a match. Pay that was posted but could not be read (several ranges, hourly figures, `/wk` in the header) lands there too, with a note to check it, so a post that does state pay below your floor can also appear there when its pay is unreadable. Only a pay range that was read and is below your floor stays excluded.
+- **Old posts are excluded.** Each card shows the posted date; posts older than 45 days (for example an old month typed into the month field) fail with "Posted over 45 days ago". A post without a role in its header has no role to match, so it never matches your title rule.
+- **Location:** a post that says `US`, `USA` or `North America` counts as "United States" in a location rule. A post that names no place does not match any location rule; clear the location field to see those.
+- **Imported or relayed Hacker News listings are untrusted.** Relays cannot supply them, and an imported file's contact text is shown as plain text, not a link; only a thread you load in this session gets a "First link in the post" link (the first link in the post, often the company homepage).
+- **Never applied or shared automatically.** There is no employer form adapter, so Hacker News listings link out; the extension and Node worker refuse them, and **Share matched public listings** and `relay-publish` skip them.
+- Comments without a pipe header are kept but flagged "unstructured": nothing is read from them, so they rarely match. Roles are matched on the first-line text, so a post that names its roles only in the body shows "Role not stated". Dead and deleted comments are skipped. Posts are written by strangers and unverified; check the company yourself.
+- Loading a thread makes about 200 small requests (eight at a time, a few seconds). `discover-hn` exits 1 and says how many comments failed when any do. Hosts must allow `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:`.
 
 ## Impact ("karma") scoring
 

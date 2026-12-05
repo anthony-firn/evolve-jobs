@@ -122,6 +122,7 @@ test('Greenhouse: an OTE note on one range makes the whole posting’s pay unkno
   assert.equal(pay([r('Zone 1 Pay Range', note), r('Zone 2 Pay Range', '')]), null);
   assert.equal(pay([r('Zone 2 Pay Range', ''), r('Zone 1 Pay Range', note)]), null);
   assert.equal(pay([r('Total compensation', ''), r('Zone 2', '')]), null);
+  for (const t of ['Base + Bonus', 'Total Rewards Range', 'Total Target Cash']) assert.equal(pay([r(t, '')]), null, t);
   // Boilerplate no longer discards real base pay.
   assert.equal(pay([r('Annual base salary range (excluding equity and bonus):', '')]), 272000);
   assert.equal(pay([r('Pay range', 'We offer a competitive salary and equity package.')]), 272000);
@@ -130,6 +131,6 @@ test('Greenhouse: an OTE note on one range makes the whole posting’s pay unkno
 
 test('Greenhouse remote respects negation and hybrid wording', () => {
   const remote = name => normalizeGreenhouse('acme', greenhouse({location: {name}}), now).remote;
-  for (const bad of ['New York, NY (No remote)', 'Non-remote - Austin, TX', 'Hybrid (remote 2 days/week) - Seattle']) assert.equal(remote(bad), false, bad);
+  for (const bad of ['Remote - not remote', 'Remote not available', 'New York, NY (No remote)', 'Non-remote - Austin, TX', 'Hybrid (remote 2 days/week) - Seattle']) assert.equal(remote(bad), false, bad);
   assert.equal(remote('Remote - USA'), true);
 });

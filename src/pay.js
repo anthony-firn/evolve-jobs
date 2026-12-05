@@ -1,23 +1,38 @@
 // Pay found in posting text, and which pay tier applies to you. A tier is {label, min, max, currency, kind}: kind is
 // 'base' (annual base salary) or 'ote' (on-target or total earnings, which is never compared with a base-salary floor).
 const SYMBOL = {'$': 'USD', '€': 'EUR', '£': 'GBP'};
-const NUM = '(\\d{2,3}(?:,\\d{3})+|\\d{2,3}(?:\\.\\d)?\\s?[kK]|\\d{5,7})(?!\\d|,\\d)';
+const NUM = '(\\d{2,3}(?:,\\d{3})+(?:\\.\\d{2})?|\\d{2,3}(?:\\.\\d)?\\s?[kK]|\\d{5,7})(?!\\d|,\\d)';
 const CUR = '(?:US\\$|[$€£]|USD\\s?|EUR\\s?|GBP\\s?|CAD\\s?|AUD\\s?)';
 const RANGE = new RegExp(`(${CUR})\\s?${NUM}\\s*(?:-|–|—|to|and)\\s*(${CUR})?\\s?${NUM}`, 'gi');
-const CODE = /\b(USD|EUR|GBP|CAD|AUD|NZD|SGD|CHF)\b|\b(CA|A|NZ|S)\$/i;
+const CODE = /\b(USD|EUR|GBP|CAD|AUD|NZD|SGD|CHF)\b/i;
+// Letters glued to "$" (CA$, C$, A$, S$, NZ$, HK$, NT$ ...) mean another dollar unless it is US$ (the rule Hacker News parsing uses).
+const OTHER_DOLLAR_PREFIX = /(?<![A-Za-z])(?!US\$)[A-Za-z]{1,3}\$$/;
+// Any money figure, to notice amounts in a pay line that no range consumed.
+const AMOUNT = /(?:US\$|[$€£])\s?(\d[\d,.]*)\s?([kK])?/g;
 const OTHER_PLACE = [[/\b[Cc]anad\w*|\b[Tt]oronto|\b[Vv]ancouver|(?<![A-Za-z])CAN(?![A-Za-z])/, 'CAD'], [/\baustralia\w*|sydney\b/i, 'AUD'], [/\b(new zealand|singapore|hong kong|mexic\w*|taiwan|brazil\w*)\b/i, null]];
 const NOT_PAY_BEFORE = /bonus|equity|stock|rsus?\b|sign[- ]?on|stipend|allowance|reimburse|budget|grant|per (hour|day|month|week)|hourly|monthly/i;
 const NOT_ANNUAL_AFTER = /^\s*(\/|per\s|an?\s)?\s*(h\b|hr\b|hour|day|week|wk\b|month|mo\b)/i;
 const OTE = /\bote\b|on.?target|total (cash|comp|target|pay|earnings)|\btc\b|variable|commission/i;
 const POSTED = /salary|base|pay|compensation|range|ote|on.?target|wage|earnings|zone|tier|cash/i;
 const money = (s, k) => Number(s.replace(/,/g, '').replace(/\s?k$/i, '')) * (/k$/i.test(s) || k ? 1000 : 1);
+const sentence = text => text.split(/(?<=[.!?])\s/)[0]; // OTE words in the next sentence say nothing about this range
 // Every annual pay range written in the text, each with the words before it on the same line as its label.
 const OTE_DECLARED = /(range|pay|compensation|salary)[^.\n]{0,60}\b(is|are)\b[^.\n]{0,50}(\bOTE\b|on.?target earnings)/i; // "the range provided is the role's OTE range"
+// If a pay line holds an amount that no range read (a typo such as "$204,00", cents or a stray digit), the text pay is
+// unknown as a whole: showing only the tiers that did parse could show a "lowest" tier that is not the lowest.
 export function textPayTiers(text) {
   const tiers = [], seen = new Set(), declared = OTE_DECLARED.test(String(text || ''));
+  let unread = false, tierLine = -9;
   const lines = String(text || '').slice(0, 60000).split('\n');
   lines.forEach((line, n) => {
-    for (const m of line.matchAll(RANGE)) {
+    const ranges = [...line.matchAll(RANGE)].slice(0, 40);
+    for (const x of [...line.slice(0, 2000).matchAll(AMOUNT)].slice(0, 80)) {
+      const v = Number(x[1].replace(/,/g, '')) * (x[2] ? 1000 : 1), end = x.index + x[0].length;
+      if (!(v >= 20000 && v <= 5000000) || ranges.some(r => x.index >= r.index && x.index < r.index + r[0].length)) continue;
+      const near = line.slice(Math.max(0, x.index - 150), x.index).split(/(?<=[.!?])\s+/).pop();
+      if ((POSTED.test(`${near} ${lines[n - 1] || ''}`) || tierLine >= n - 1) && !NOT_PAY_BEFORE.test(near) && !NOT_ANNUAL_AFTER.test(line.slice(end, end + 30))) unread = true;
+    }
+    for (const m of ranges) {
       if (tiers.length >= 12) return;
       const [whole, s1, a, s2, b] = m;
       const before = line.slice(Math.max(0, m.index - 400), m.index).replace(/[\s:–—-]+$/, ''), after = line.slice(m.index + whole.length, m.index + whole.length + 60);
@@ -27,17 +42,26 @@ export function textPayTiers(text) {
       const k = /k$/i.test(a) || /k$/i.test(b);
       const min = money(a, k && Number(a.replace(/,/g, '')) < 1000), max = money(b, k && Number(b.replace(/,/g, '')) < 1000);
       if (!(min >= 20000 && max >= min && max <= 5000000)) continue;
+      if (OTHER_DOLLAR_PREFIX.test(line.slice(Math.max(0, m.index - 4), m.index + 1))) continue; // CA$, A$, S$ ...: another dollar
       const sym = (s2 || s1).trim().toUpperCase().replace(/\s/g, ''), code = `${near} ${after}`.match(CODE);
-      let currency = code ? (code[1] || {CA: 'CAD', A: 'AUD', NZ: 'NZD', S: 'SGD'}[code[2].toUpperCase()]).toUpperCase() : /^[A-Z]{3}$/.test(sym) ? sym : sym === 'US$' ? 'USD' : SYMBOL[sym];
+      let currency = code ? code[1].toUpperCase() : /^[A-Z]{3}$/.test(sym) ? sym : sym === 'US$' ? 'USD' : SYMBOL[sym];
       if (!code && sym === '$') for (const [re, c] of OTHER_PLACE) if (re.test(near)) currency = c;
       if (!currency) continue; // which dollar is unknown: not read
-      const kind = declared || OTE.test(`${near} ${after.slice(0, 40)}`) ? 'ote' : 'base';
+      const kind = declared || OTE.test(`${near} ${sentence(after.slice(0, 60))}`) ? 'ote' : 'base';
       const key = `${label}|${min}|${max}|${kind}`;
-      if (!seen.has(key)) {seen.add(key); tiers.push({label, min, max, currency, kind});}
+      if (!seen.has(key)) {seen.add(key); tiers.push({label, min, max, currency, kind}); tierLine = n;}
     }
   });
-  return tiers;
+  return unread ? [] : tiers;
 }
+// US states: code to name, plus the metro names tier labels use. A region such as "CA" also matches "California",
+// "Bay Area", "SF" and so on; any region you list that is a state code or name is expanded the same way.
+export const US_STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington State', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'Washington D.C.'};
+const METROS = {CA: ['Bay Area', 'San Francisco', 'SF', 'Silicon Valley', 'San Jose', 'Los Angeles', 'LA', 'San Diego', 'Sacramento'], NY: ['NYC', 'New York City', 'Brooklyn'], WA: ['Seattle'], TX: ['Austin', 'Dallas', 'Houston'], MA: ['Boston'], CO: ['Denver', 'Boulder'], IL: ['Chicago'], DC: ['D.C.', 'Washington DC']};
+export const regionAliases = regions => [...new Set(regions.flatMap(r => {
+  const code = Object.keys(US_STATES).find(c => c === r.trim() || US_STATES[c].toLowerCase() === r.trim().toLowerCase());
+  return code ? [r, code, US_STATES[code].replace(/ State$/, ''), US_STATES[code], ...(METROS[code] || [])] : [r];
+}))];
 const wholeWord = t => new RegExp(`(?<![A-Za-z])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z])`, t.length <= 3 && t === t.toUpperCase() ? '' : 'i');
 // The pay that applies to you: base pay in your currency only (other currencies and OTE are never compared). With
 // several tiers, one whose label names a place in policy.payRegions (e.g. "CA") is used; if none does, the lowest tier.
@@ -52,7 +76,7 @@ export function effectivePay(job, policy = {}) {
     const other = base.map(t => t.currency).find(Boolean);
     return {...none, note: other ? `pay in ${other}, not compared with ${currency}` : tiers.some(t => t.kind === 'ote') ? 'pay posted as on-target earnings only, not compared with a base-salary floor' : null};
   }
-  const regions = (policy.payRegions || []).map(wholeWord);
+  const regions = regionAliases(policy.payRegions || []).map(wholeWord);
   const named = regions.length ? same.filter(t => regions.some(r => r.test(t.label))) : [];
   const pool = named.length ? named : same;
   const pick = pool.reduce((a, b) => b.min < a.min ? b : a);

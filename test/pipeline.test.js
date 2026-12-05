@@ -7,6 +7,8 @@ import {join} from 'node:path';
 import {normalizeGreenhouse, normalizeAshby, parsePublicJob, publicJob, assess, validatePolicy} from '../src/core.js';
 import {textPayTiers, effectivePay} from '../src/pay.js';
 import {rank} from '../src/impact.js';
+import {generateSecretKey} from 'nostr-tools';
+import {makeEvent, readEvent} from '../src/network.js';
 import {loadConfig} from '../src/worker.js';
 
 const now = Date.now();
@@ -57,7 +59,7 @@ const clickhouse = () => normalizeAshby('clickhouse', {id: '8d7ef0a5-1111-4222-8
 test('multi-tier pay keeps every tier; a tier naming your region wins, otherwise the lowest tier with a note', () => {
   const ch = clickhouse();
   assert.deepEqual(ch.payTiers.map(t => [t.label, t.min]), [['US Premium (SF, NYC, Sea, LA)', 190000], ['All other US locations', 170000]]);
-  const none = effectivePay(ch, {currency: 'USD', payRegions: ['CA']});
+  const none = effectivePay(ch, {currency: 'USD', payRegions: ['TX']});
   assert.deepEqual([none.tier, none.min, none.max], ['All other US locations', 170000, 220000]);
   assert.match(none.note, /no tier names your region; lowest USD tier used/);
   const la = effectivePay(ch, {currency: 'USD', payRegions: ['LA', 'NYC']});
@@ -66,7 +68,8 @@ test('multi-tier pay keeps every tier; a tier naming your region wins, otherwise
   assert.deepEqual([affirm.min, affirm.max, affirm.source], [195000, 255000, 'description']);
   assert.match(affirm.tier, /\(CA, WA, NY, NJ, CT\)/);
   assert.equal(effectivePay(job({}, {content: AFFIRM}), {currency: 'USD'}).min, 172000);
-  assert.equal(assess(ch, {...policy, minAnnual: 175000}, Date.parse('2026-12-05T12:00:00Z')).eligible, false); // the 170K tier applies, not the 190K one
+  assert.equal(effectivePay(ch, {currency: 'USD', payRegions: ['CA']}).tier, 'US Premium (SF, NYC, Sea, LA)'); // CA also matches SF and LA
+  assert.equal(assess(ch, {...policy, payRegions: ['TX'], minAnnual: 175000}, Date.parse('2026-12-05T12:00:00Z')).eligible, false); // the 170K tier applies, not the 190K one
 });
 
 test('other currencies are never compared with the target, and never rank above it', () => {
@@ -142,4 +145,48 @@ test('a posting that says its range is OTE, and a "CAN" label, are not read as U
   const text = 'For sales roles, the range provided is the role’s On Target Earnings ("OTE") range, which includes the annual base pay and the sales incentive target.\nCAN base pay range per year: $136,350 - $203,850\nUSA base pay range per year: $150,000 - $190,000';
   assert.deepEqual(textPayTiers(text).map(t => [t.currency, t.kind]), [['CAD', 'ote'], ['USD', 'ote']]);
   assert.deepEqual(textPayTiers('CAN base pay range per year: $136,350 - $203,850').map(t => [t.currency, t.kind]), [['CAD', 'base']]);
+});
+
+test('review fixes: cents, unread amounts void the text pay, other dollars, OTE stops at the sentence end', () => {
+  const read = text => textPayTiers(text).map(t => [t.min, t.max, t.currency, t.kind]);
+  assert.deepEqual(read('Base pay range: $159,120.00-$198,900.00'), [[159120, 198900, 'USD', 'base']]);
+  // Affirm's typo "$204,00": the other tier must not be shown as the only one
+  assert.deepEqual(read('USA base pay range (CA, WA, NY, NJ, CT) per year: $ 230,000 - $ 290,000\nUSA base pay range (all other U.S. states) per year: $204,00 - $264,000'), []);
+  // Twilio's "$218,9003": the third tier is unreadable, so none is reported
+  assert.deepEqual(read('Zone A: base salary $175,120 - $195,000\nZone B: base salary $185,440 - $257,500\nZone C: base salary $218,9003 - $257,500'), []);
+  assert.equal(read('Zone A: base salary $175,120 - $195,000\nZone B: base salary $185,440 - $257,500').length, 2);
+  for (const c of ['CA$120,000 - 150,000', 'CA$120K-150K', 'C$120k - 180k', 'A$150,000 - $190,000', 'S$120k-180k', 'NZ$120k - 150k', 'HK$900k - 1,200k']) assert.deepEqual(read(`Salary range: ${c}`), [], c);
+  assert.deepEqual(read('Salary range: US$120,000 - $150,000'), [[120000, 150000, 'USD', 'base']]);
+  // Palantir: the next sentence mentions total compensation; the range is base
+  assert.deepEqual(read('The estimated base salary range for this role is $135,000 - $200,000/year. Total compensation may also include RSUs and other benefits.'), [[135000, 200000, 'USD', 'base']]);
+  assert.deepEqual(read('Base salary: $120,000 - $150,000. OTE: $240,000 - $300,000'), [[120000, 150000, 'USD', 'base'], [240000, 300000, 'USD', 'ote']]);
+});
+
+test('Greenhouse tier labels are plain text, not the blurb HTML', () => {
+  const j = job({}, {pay_input_ranges: [{min_cents: 19000000, max_cents: 25000000, currency_type: 'USD', title: 'Annual Base Salary Range:', blurb: '&lt;p&gt;&lt;strong&gt;&lt;span style="font-size: 16px;"&gt;Pay Transparency Disclosure&lt;/span&gt;&lt;/strong&gt;&lt;/p&gt;'}]});
+  assert.equal(j.payTiers[0].label, 'Annual Base Salary Range: - Pay Transparency Disclosure');
+});
+
+test('country US keeps US places that share a name with a foreign place; regions expand to state names and metros', () => {
+  const where = location => assess({...job({salaryMin: 160000, salaryMax: 170000, currency: 'USD', payTiers: []}), location}, policy, now).reasons.join();
+  for (const l of ['Albuquerque, New Mexico', 'Vancouver, WA', 'Ontario, CA', 'London, KY', 'Peru, IN', 'Berlin, NH', 'Toronto, OH']) assert.doesNotMatch(where(l), /outside/, l);
+  for (const l of ['Toronto, ON', 'Berlin, DE', 'Mexico City', 'Vancouver, British Columbia']) assert.match(where(l), /outside/, l);
+  const tiers = [{label: 'Bay Area and Los Angeles', min: 200000, max: 250000}, {label: 'All other US', min: 170000, max: 220000}].map(t => ({...t, currency: 'USD', kind: 'base', source: 'api'}));
+  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['CA']}).min, 200000);
+  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['California']}).min, 200000);
+  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['TX']}).min, 170000);
+});
+
+test('relay copies carry no dates; match output escapes C1 and bidi characters', () => {
+  const j = {...parsePublicJob(publicJob(job({}, {}))), salaryMin: 160000, salaryMax: 170000, currency: 'USD'};
+  assert.ok(j.listedAt);
+  const read = readEvent(makeEvent(j, generateSecretKey()));
+  assert.deepEqual([read.listedAt, read.listedField, read.updatedAt], [null, null, null]);
+  const dir = mkdtempSync(join(tmpdir(), 'ej-'));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{...publicJob(job({}, {})), title: 'Staff Software Engineer \u009b31m\u202e'}]));
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({policy}));
+  const out = execFileSync('node', [join(import.meta.dirname, '../src/cli.js'), 'match', 'config.json', 'jobs.json'], {cwd: dir, encoding: 'utf8'});
+  assert.doesNotMatch(out, /[\u0080-\u009f\u202e]/);
+  assert.match(out, /\\u009b31m\\u202e/);
+  assert.equal(JSON.parse(out.trim().split('\n')[0]).title.includes('\u009b'), true);
 });

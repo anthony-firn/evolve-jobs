@@ -1,5 +1,5 @@
 import {assessImpact, impactPolicy, impactReasons} from './impact.js';
-import {textPayTiers, effectivePay} from './pay.js';
+import {textPayTiers, effectivePay, US_STATES} from './pay.js';
 export const SUPPORT = 'https://www.evolvetech.dev/play/fairground/#/about';
 export const KIND = 30382; // Experimental application-specific addressable event.
 export const TOPIC = 'evolve-jobs-v1';
@@ -106,7 +106,7 @@ export function normalizeGreenhouse(board, post, now = Date.now()) {
   // Bonus or equity ranges are dropped by title only (boilerplate blurbs like "salary and equity package" are fine),
   // unless the title says it is the base ("Annual base salary range (excluding equity and bonus)").
   const base = noBase ? [] : all.filter(r => !/bonus|equity/i.test(r.title || '') || /\bbase\b|excluding/i.test(r.title || ''));
-  const ranges = base.map(r => ({label: [r.title, r.blurb].filter(Boolean).join(' - ').slice(0, 140), min: r.min_cents / 100, max: r.max_cents / 100, currency: /^[A-Z]{3}$/.test(r.currency_type || '') ? r.currency_type : null})).filter(r => r.currency && r.min > 0);
+  const ranges = base.map(r => ({label: [htmlText(r.title), htmlText(r.blurb)].filter(Boolean).join(' - ').slice(0, 140), min: r.min_cents / 100, max: r.max_cents / 100, currency: /^[A-Z]{3}$/.test(r.currency_type || '') ? r.currency_type : null})).filter(r => r.currency && r.min > 0);
   const description = htmlText(post.content);
   const pay = payFields(ranges.length === base.length && ranges.every(r => r.min >= 20000) ? ranges : [], description);
   // The posted location is what the candidate sees. Office names are internal groupings (a "Remote - Canada" role
@@ -121,7 +121,7 @@ export function normalizeAshby(board, post, now = Date.now()) {
   if (!POSTING_ID.ashby.test(post.id || '')) throw new Error('Invalid posting ID');
   if (post.isListed === false) return null;
   const tiersOf = post.compensation?.compensationTiers;
-  const salary = (tiersOf?.length ? tiersOf.flatMap(t => (t.components || []).map(c => ({...c, label: String(t.title || '').slice(0, 140)}))) : post.compensation?.summaryComponents || []).filter(c => c.compensationType === 'Salary');
+  const salary = (tiersOf?.length ? tiersOf.flatMap(t => (t.components || []).map(c => ({...c, label: htmlText(t.title).slice(0, 140)}))) : post.compensation?.summaryComponents || []).filter(c => c.compensationType === 'Salary');
   const description = post.descriptionPlain || htmlText(post.descriptionHtml);
   const ok = c => Number.isFinite(c.minValue) && c.minValue > 0 && /^[A-Z]{3}$/.test(c.currencyCode || '');
   const pay = payFields(salary.every(c => c.interval === '1 YEAR' && ok(c)) ? salary.map(c => ({label: c.label || '', min: c.minValue, max: Number.isFinite(c.maxValue) && c.maxValue > 0 ? c.maxValue : null, currency: c.currencyCode})) : [], description);
@@ -172,9 +172,13 @@ const titleHas = (title, term) => {
 };
 // A place that names a country, region or city outside the United States and does not also name the US.
 const FOREIGN = /(?<![A-Za-z])(canada|canadian|ontario|quebec|british columbia|alberta|toronto|vancouver|montreal|mexico|brazil|argentina|colombia|chile|peru|uruguay|costa rica|latam|latin america|uk|united kingdom|england|scotland|ireland|london|france|germany|berlin|munich|spain|madrid|barcelona|portugal|lisbon|italy|netherlands|amsterdam|belgium|switzerland|zurich|austria|poland|warsaw|romania|bulgaria|czech\w*|hungary|sweden|stockholm|norway|denmark|finland|estonia|latvia|lithuania|ukraine|greece|turkey|israel|tel aviv|uae|dubai|saudi arabia|egypt|nigeria|kenya|south africa|emea|europe|apac|asia|africa|india|bangalore|bengaluru|pakistan|bangladesh|japan|tokyo|korea|seoul|china|hong kong|taiwan|singapore|malaysia|thailand|vietnam|philippines|indonesia|australia|sydney|new zealand)(?![A-Za-z])/i;
+// "Albuquerque, New Mexico" or "Vancouver, WA" are US places even though the city or state shares a name with a country.
+const US_STATE_NAME = new RegExp(`(?<![A-Za-z])(${Object.values(US_STATES).map(x => x.replace(/ State$/, '')).join('|')})(?![A-Za-z])`, 'i');
+const US_STATE_CODE = new RegExp(`,\\s*(${Object.keys(US_STATES).filter(c => c !== 'DE').join('|')})\\s*(\\)|$)`); // "Berlin, DE" is Germany, so DE is not read as Delaware
+const usState = place => US_STATE_NAME.test(place) || US_STATE_CODE.test(place);
 const foreignOnly = location => {
   const places = String(location || '').split(/[;|]/).map(x => x.trim()).filter(Boolean);
-  return places.length > 0 && places.every(p => FOREIGN.test(p) && !(US_PLACE.test(p) && !NOT_US.test(p)));
+  return places.length > 0 && places.every(p => FOREIGN.test(p) && !usState(p) && !(US_PLACE.test(p) && !NOT_US.test(p)));
 };
 // review: a posting that passes every rule except that it posts no pay. It is never eligible, so nothing
 // applies or shares it automatically; the person reads the post and decides.

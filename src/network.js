@@ -16,7 +16,8 @@ export function readEvent(raw) {
   const job = parsePublicJob(JSON.parse(event.content));
   if (job.provider === 'hn') throw new Error('Hacker News posts are not accepted from relays'); // this client never publishes them, so a relay copy is forged
   if (!event.tags.some(x => x[0] === 'd' && x[1] === job.id)) throw new Error('Wrong event identity');
-  return job;
+  // A relay peer can write any date, so a relayed copy carries none; the application client refreshes it from the employer.
+  return {...job, listedAt: null, listedField: null, updatedAt: null, updatedField: null};
 }
 export async function receive(urls) {
   relayURLs(urls);

@@ -22,8 +22,10 @@ const variantKey = ({job, result}) => [job.board, job.title.split(' | ')[0].trim
 function collapseVariants(rows) {
   const groups = new Map();
   for (const row of rows) {const key = variantKey(row); groups.set(key, [...(groups.get(key) || []), row]);}
-  return [...groups.values()].map(([first, ...others]) => ({...first, variants: others.map(({job}) => ({id: job.id, location: job.location}))}));
+  return [...groups.values()].map(([first, ...others]) => ({...first, variants: others.map(({job, result}) => ({id: job.id, location: job.location, pay: result.pay}))}));
 }
+// JSON.stringify leaves C1 controls and bidi/zero-width characters raw; they could steer a terminal, so escape them.
+const jsonLine = value => JSON.stringify(value).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const postedOf = job => {const at = job.listedAt ?? job.postedAt ?? null; return at == null ? {posted: null, postedField: null} : {posted: formatDate(at), postedField: job.listedField ?? 'comment time'};};
 try {
   if (command === 'discover') {
@@ -57,7 +59,7 @@ try {
     const order = ({result}) => result.eligible ? 0 : result.review ? 1 : 2;
     if (command === 'match') rows = collapseVariants(rows.sort((a, b) => order(a) - order(b)));
     try {for (const {job, result, variants} of rows) {
-      if (command === 'match') console.log(JSON.stringify({id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, ...postedOf(job), ...(result.review ? {group: REVIEW_GROUP} : {}), ...result, ...(variants.length ? {variants} : {})}));
+      if (command === 'match') console.log(jsonLine({id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, ...postedOf(job), ...(result.review ? {group: REVIEW_GROUP} : {}), ...result, ...(variants.length ? {variants} : {})}));
       else if (result.eligible) {try {console.log(job.id, await apply(job, config, ledger));} catch(error) {console.error(job.id, error.message); process.exitCode = 1;}}
     }} finally {ledger?.close();}
   } else if (command === 'rank') {
@@ -68,7 +70,7 @@ try {
     const ranked = rank(jobs, config.policy.impact || {}, companies, config.policy).map(row => ({row, result: assess(row.job, {...config.policy, impact: config.policy.impact || {}}, Date.now(), companies)}));
     ranked.sort((a, b) => b.result.eligible - a.result.eligible); // stable: eligible first, then karma-adjusted pay in your currency
     for (const {row, result} of ranked) {
-      console.log(JSON.stringify({id: row.job.id, company: row.job.company, title: row.job.title, location: row.job.location, url: row.job.url, ...postedOf(row.job), eligible: result.eligible, pay: row.pay, payDetail: result.pay, karmaPay: row.karmaPay, impact: row.impact.score, why: row.impact.reasons, blockers: result.reasons}));
+      console.log(jsonLine({id: row.job.id, company: row.job.company, title: row.job.title, location: row.job.location, url: row.job.url, ...postedOf(row.job), eligible: result.eligible, pay: row.pay, payDetail: result.pay, karmaPay: row.karmaPay, impact: row.impact.score, why: row.impact.reasons, blockers: result.reasons}));
     }
   } else if (command === 'history') {
     if (!existsSync('private/applications.sqlite')) {console.log('[]'); process.exit(0);}

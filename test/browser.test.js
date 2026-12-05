@@ -7,17 +7,13 @@ import path from 'node:path';
 const serve=async()=>{
   const root=path.resolve('dist/site');
   const server=createServer(async(req,res)=>{
-    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.lever.co https://hn.algolia.com https://hacker-news.firebaseio.com wss:; object-src 'none'; form-action 'none'");res.end(body);}catch{res.writeHead(404).end();}
+    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:; object-src 'none'; form-action 'none'");res.end(body);}catch{res.writeHead(404).end();}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   return server;
 };
 test('browser loads WASM under the site CSP, searches direct employer fixtures and stores rules locally',async()=>{
-  const root=path.resolve('dist/site');
-  const server=createServer(async(req,res)=>{
-    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com wss:; object-src 'none'; form-action 'none'");res.end(body);}catch{res.writeHead(404).end();}
-  });
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const server=await serve();
   const browser=await chromium.launch({headless:true});
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -55,7 +51,7 @@ test('Hacker News source groups posts without pay for review, renders text only 
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     const cors={'access-control-allow-origin':'*'};
-    const post=(id,text)=>({id,type:'comment',time:1796000000,text});
+    const post=(id,text)=>({id,type:'comment',time:Math.floor(Date.now()/1000)-3600,text});
     await page.route('https://hn.algolia.com/**',route=>route.fulfill({headers:cors,json:{hits:[{objectID:'900',title:'Ask HN: Who is hiring? (December 2026)'}]}}));
     await page.route('https://hacker-news.firebaseio.com/**',route=>{const id=Number(new URL(route.request().url()).pathname.match(/(\d+)\.json/)[1]);
       const items={900:{id:900,kids:[1,2,3]},
@@ -66,14 +62,25 @@ test('Hacker News source groups posts without pay for review, renders text only 
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.locator('[name=minAnnual]').fill('120000');await page.locator('[name=titleTerms]').fill('engineer');
     await page.locator('[name=requiredTerms]').fill('test');await page.locator('[name=excludedTerms]').fill('nothing');
-    await page.locator('[name=locations]').fill('remote');
+    await page.locator('[name=locations]').fill('United States');
     await page.locator('#rules button').click();
     await page.locator('#hn-month').fill('2026-12');await page.locator('#discover-hn').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ask HN'));
     assert.equal(await page.locator('#listings img').count(),0);
-    assert.match(await page.locator('#listings').textContent(),/Needs review \(no posted pay\)/);
+    assert.match(await page.locator('#listings').textContent(),/Needs review \(pay not posted or not read\)/);
     assert.equal(await page.locator('#listings .job').count(),3);
     assert.match(await page.locator('#listings pre').first().textContent(),/<img src=x onerror=alert\(1\)>/);
+    assert.match(await page.locator('#listings').textContent(),/Posted \d/);
+    assert.equal(await page.locator('#listings a[href="https://example.test/jobs"]').count(),1,'a thread loaded in this session links its first link');
+    // Share never sends HN posts: with only HN listings loaded there is nothing to share.
+    await page.locator('summary',{hasText:'Discover through Nostr relays'}).click();await page.locator('#share').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Find matching employer listings'));
+    // A forged imported HN listing gets no outbound link: its contact is plain text.
+    const forged={version:1,id:'hn:900:777',provider:'hn',board:'900',postingId:'777',title:'Engineer',company:'Forged Test',location:'Remote (US)',remote:true,description:'test',salaryMin:300000,salaryMax:350000,currency:'USD',fetchedAt:Date.now(),postedAt:Date.now(),lowConfidence:false,contact:'https://evil.example/apply-here'};
+    await page.locator('#import').setInputFiles({name:'jobs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([forged]))});
+    await page.waitForFunction(()=>document.querySelector('#listings').textContent.includes('Forged Test'));
+    assert.equal(await page.locator('#listings a[href*="evil.example"]').count(),0);
+    assert.match(await page.locator('#listings').textContent(),/https:\/\/evil\.example\/apply-here/);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

@@ -6,6 +6,7 @@ export function relayURLs(urls) {
 }
 export function makeEvent(job, key) {
   const listing = parsePublicJob(publicJob(job));
+  if (listing.provider === 'hn') throw new Error('Hacker News posts are never published');
   return finalizeEvent({kind: KIND, created_at: Math.floor(Date.now()/1000), tags: [['d', listing.id], ['t', TOPIC]], content: JSON.stringify(listing)}, key);
 }
 export function readEvent(raw) {
@@ -13,6 +14,7 @@ export function readEvent(raw) {
   const event = Object.fromEntries(['id','pubkey','created_at','kind','tags','content','sig'].map(k => [k, raw[k]]));
   if (event.kind !== KIND || !verifyEvent(event) || !event.tags.some(x => x[0] === 't' && x[1] === TOPIC) || event.content.length > 75000 || event.created_at > Date.now()/1000 + 300 || event.created_at < Date.now()/1000 - 86400) throw new Error('Invalid or stale event');
   const job = parsePublicJob(JSON.parse(event.content));
+  if (job.provider === 'hn') throw new Error('Hacker News posts are not accepted from relays'); // this client never publishes them, so a relay copy is forged
   if (!event.tags.some(x => x[0] === 'd' && x[1] === job.id)) throw new Error('Wrong event identity');
   return job;
 }

@@ -135,7 +135,11 @@ export function validatePolicy(p) {
 }
 // companies: optional curated company facts for impact scoring (see impact.js), keyed by companyKey().
 export const NO_PAY = 'Annual salary floor or currency not confirmed';
-export const REVIEW_GROUP = 'needs review (no posted pay)';
+export const REVIEW_GROUP = 'needs review (pay not posted or not read)';
+export const STALE_DAYS = 45;
+// HN posts say "US", "USA" or "North America" where a rule says "United States"; capitals only ("us" is a pronoun).
+const US_PLACE = /\b(US|USA|U\.S\.A?\.?|United States|North America)\b/;
+const placeText = job => job.provider === 'hn' && US_PLACE.test(job.location) ? `${job.location}; United States` : job.location;
 // review: a Hacker News post that passes every rule except that it posts no pay. It is never eligible, so nothing
 // applies or shares it automatically; the person reads the post and decides.
 export function assess(job, policy, now = Date.now(), companies = {}) {
@@ -144,11 +148,12 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
   const text = `${job.title}\n${job.description}`.toLowerCase();
   if (!Number.isFinite(job.fetchedAt) || now - job.fetchedAt > 86400000 || job.fetchedAt > now + 300000) reasons.push('Listing must be refreshed');
   if (!matcher.salaryMeets(job.salaryMin ?? NaN, policy.minAnnual) || job.currency !== policy.currency) reasons.push(NO_PAY);
+  if (job.provider === 'hn' && !(Number.isFinite(job.postedAt) && now - job.postedAt <= STALE_DAYS * 86400000)) reasons.push(Number.isFinite(job.postedAt) ? `Posted over ${STALE_DAYS} days ago` : 'Posted date unknown');
   if (!policy.titleTerms.some(x => matcher.contains(job.title.toLowerCase(), x.toLowerCase()))) reasons.push('Role does not match');
   if (!policy.requiredTerms.every(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Qualification keywords missing');
   if (policy.excludedTerms.some(x => matcher.contains(text, x.toLowerCase()))) reasons.push('Excluded terms present');
   if (policy.remoteOnly && !job.remote) reasons.push('Remote work not confirmed');
-  if (policy.locations.length && !policy.locations.some(x => matcher.contains(job.location.toLowerCase(), x.toLowerCase()))) reasons.push('Location does not match');
+  if (policy.locations.length && !policy.locations.some(x => matcher.contains(placeText(job).toLowerCase(), x.toLowerCase()))) reasons.push('Location does not match');
   const outcome = () => ({eligible: reasons.length === 0, reasons, review: job.provider === 'hn' && job.salaryMin == null && reasons.length === 1 && reasons[0] === NO_PAY});
   if (policy.impact === undefined) return outcome();
   const impact = assessImpact(job, policy.impact, companies);
@@ -157,7 +162,7 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
 }
 export function publicJob(job) {
   // Explicit allowlist: profiles, resumes, answers and application history never enter a public event.
-  return Object.fromEntries(['version','id','provider','board','postingId','title','company','location','remote','description','salaryMin','salaryMax','currency','url','applyUrl','fetchedAt','contact','postedAt','lowConfidence'].map(k => [k, job[k]]));
+  return Object.fromEntries(['version','id','provider','board','postingId','title','company','location','remote','description','salaryMin','salaryMax','currency','url','applyUrl','fetchedAt','contact','postedAt','lowConfidence','payUnread'].map(k => [k, job[k]]));
 }
 export function parsePublicJob(raw) {
   if (!raw || raw.version !== 1 || !Object.hasOwn(API, raw.provider ?? '')) throw new Error('Unsupported listing');
@@ -167,9 +172,13 @@ export function parsePublicJob(raw) {
   if (typeof raw.remote !== 'boolean' || !Number.isFinite(raw.fetchedAt)) throw new Error('Invalid listing metadata');
   for (const key of ['salaryMin','salaryMax']) if (raw[key] !== null && (!Number.isFinite(raw[key]) || raw[key] <= 0)) throw new Error('Invalid pay');
   if (raw.currency !== null && !/^[A-Z]{3}$/.test(raw.currency)) throw new Error('Invalid currency');
-  if (raw.contact != null && (typeof raw.contact !== 'string' || raw.contact.length > 300)) throw new Error('Invalid contact');
-  if (raw.postedAt != null && !Number.isFinite(raw.postedAt)) throw new Error('Invalid posted time');
   const clean = publicJob(raw);
+  if (raw.provider === 'hn') {
+    if (raw.contact != null && (typeof raw.contact !== 'string' || raw.contact.length > 300)) throw new Error('Invalid contact');
+    if (raw.postedAt != null && !Number.isFinite(raw.postedAt)) throw new Error('Invalid posted time');
+    if (typeof raw.lowConfidence !== 'boolean') throw new Error('Invalid listing metadata');
+    clean.payUnread = raw.payUnread === true;
+  } else for (const key of ['contact', 'postedAt', 'lowConfidence', 'payUnread']) delete clean[key]; // only HN posts carry these
   [clean.url, clean.applyUrl] = PAGES[raw.provider](raw.board, raw.postingId);
   return clean;
 }

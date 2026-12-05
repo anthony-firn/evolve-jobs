@@ -8,6 +8,7 @@ const form = $('#rules');
 try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}
 let jobs = [], policy;
+const live = new WeakSet(); // HN posts loaded from Hacker News in this session; imported or relayed copies are not trusted for links
 function message(text) {$('#status').textContent = text;}
 function readRules() {
   const data = new FormData(form);
@@ -33,16 +34,18 @@ function render() {
   $('#count').textContent = `${rows.filter(x=>x.result.eligible).length} rule matches / ${rows.filter(x=>x.result.review).length} needs review / ${jobs.length} listings`;
   let shown=-1;
   for (const {job,result} of rows) {
-    if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these Hacker News posts pass your other rules but state no annual pay. Read each post.`,'review'));
+    if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these Hacker News posts pass your other rules, but no annual pay was posted or it could not be read. Read each post.`,'review'));
     shown=group({result});
     const card=node('article','','job');
-    card.append(node('p',`${job.company} · ${job.location}${job.remote?' · Remote':''}`),node('h3',job.title));
+    card.append(node('p',`${job.company} · ${job.location}${job.remote?(job.provider==='hn'?' · Remote (where it is allowed is not read)':' · Remote'):''}`),node('h3',job.title||'Role not stated'));
     card.append(node('p',job.salaryMin ? `${job.currency} ${job.salaryMin.toLocaleString()} – ${job.salaryMax?.toLocaleString() || 'undisclosed'} / year` : 'Annual pay not confirmed','pay'));
-    card.append(node('p',result.eligible?'Matches your rules. Review the full employer requirements.':result.review?'Needs review: no posted annual pay. Everything else matches.':result.reasons.join(' · '),result.eligible?'':'reasons'));
+    card.append(node('p',result.eligible?'Matches your rules. Review the full employer requirements.':result.review?(job.payUnread?'Needs review: this post has pay figures that could not be read. Check them. Everything else matches.':'Needs review: no annual pay posted. Everything else matches.'):result.reasons.join(' · '),result.eligible?'':'reasons'));
     if (job.lowConfidence) card.append(node('p','Unstructured Hacker News post: company, role and place were not read. Read the post.','small'));
     if (job.provider==='hn') {const d=document.createElement('details');d.append(node('summary','Read the post (plain text)'),node('pre',job.description));card.append(d);
-      try{const u=new URL(job.contact);if(u.protocol==='https:'||u.protocol==='http:'){const c=node('a','Apply link in post ↗');c.href=u.href;c.target='_blank';c.rel='noopener noreferrer nofollow';card.append(c);}}catch{if(job.contact)card.append(node('p',`Contact: ${job.contact}`,'small'));}}
-    card.append(node('p',`Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
+      let u=null;if(live.has(job)&&job.contact)try{u=new URL(job.contact);}catch{u=null;}
+      if(u&&(u.protocol==='https:'||u.protocol==='http:')){const c=node('a','First link in the post ↗');c.href=u.href;c.target='_blank';c.rel='noopener noreferrer nofollow';card.append(c);}
+      else if(job.contact)card.append(node('p',`Contact in post (not a link): ${job.contact}`,'small'));}
+    card.append(node('p',`${job.provider==='hn'&&job.postedAt?`Posted ${new Date(job.postedAt).toLocaleDateString()} · `:''}Fetched ${new Date(job.fetchedAt).toLocaleString()} · ${job.provider==='hn'?'Unverified post by an HN user':'Unverified until refreshed from employer'}`,'small'));
     if (!job.board.startsWith('fictional-')) {const a=node('a',job.provider==='hn'?'Open on Hacker News ↗':'Review employer listing ↗');a.href=job.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
     root.append(card);
   }
@@ -66,7 +69,7 @@ render();
 $('#discover-hn').addEventListener('click', async()=>{
   $('#discover-hn').disabled=true;message('Fetching the Hacker News thread…');
   try {const r=await discoverHN($('#hn-month').value.trim(),fetch,(n,total)=>message(`Reading Hacker News comments ${n}/${total}…`));
-    jobs=[...new Map([...jobs,...r.jobs].map(j=>[j.id,j])).values()];render();message(`${r.title}: ${r.jobs.length} posts, ${r.jobs.filter(j=>j.salaryMin).length} with a posted annual pay range.${r.failed?` ${r.failed} comments failed to load.`:''}`);
+    r.jobs.forEach(j=>live.add(j));jobs=[...new Map([...jobs,...r.jobs].map(j=>[j.id,j])).values()];render();message(`${r.title}: ${r.jobs.length} posts, ${r.jobs.filter(j=>j.salaryMin).length} with a posted annual pay range.${r.failed?` ${r.failed} comments failed to load.`:''}`);
   }catch(error){message(error.message);}finally{$('#discover-hn').disabled=false;}
 });
 $('#discover').addEventListener('click', async()=>{

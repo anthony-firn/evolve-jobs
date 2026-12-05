@@ -3,7 +3,7 @@ import {generateSecretKey} from 'nostr-tools';
 import {useWebSocketImplementation} from 'nostr-tools/pool';
 import WebSocket from 'ws';
 import {discover, assess, parsePublicJob, REVIEW_GROUP} from './core.js';
-import {discoverHN} from './hn.js';
+import {discoverHN, hnSummary} from './hn.js';
 import {rank} from './impact.js';
 import {publish, receive} from './network.js';
 import {Ledger, apply, loadConfig, validateAutomation} from './worker.js';
@@ -26,7 +26,9 @@ try {
     // Hacker News "Who is hiring?" for a month (YYYY-MM, default latest). Parsed listings go to stdout, stats to stderr.
     const {title, comments, failed, jobs} = await discoverHN(args[0]);
     process.stdout.write(JSON.stringify(jobs, null, 2)+'\n');
-    console.error(`${title}: ${jobs.length} listings from ${comments} top-level comments${failed ? ` (${failed} failed to load)` : ''}, ${jobs.filter(j=>j.salaryMin).length} with a posted annual pay range, ${jobs.filter(j=>j.lowConfidence).length} without a structured header. Posts without pay show as "${REVIEW_GROUP}" in match output; HN listings are never auto-applied.`);
+    const summary = hnSummary({title, comments, failed, jobs});
+    console.error(`${summary.text} Posts without a readable pay range show as "${REVIEW_GROUP}" in match output; HN listings are never auto-applied.`);
+    if (!summary.ok) process.exitCode = 1;
   } else if (command === 'match' || command === 'apply') {
     const config = loadConfig(args[0] || 'private/config.json');
     const jobs = JSON.parse(readFileSync(args[1] || 'private/jobs.json', 'utf8')).map(parsePublicJob);

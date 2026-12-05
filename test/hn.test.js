@@ -1,14 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseMonth, commentText, headerPay, parseComment, discoverHN} from '../src/hn.js';
+import {parseMonth, commentText, headerPay, parseComment, discoverHN, hnSummary} from '../src/hn.js';
 import {assess, parsePublicJob, publicJob, REVIEW_GROUP} from '../src/core.js';
+import {readEvent, makeEvent} from '../src/network.js';
+import {generateSecretKey, finalizeEvent} from 'nostr-tools';
 import {fileURLToPath} from 'node:url';
 import {apply} from '../src/worker.js';
 
 // Every post below is invented for these tests; none is a real person's or company's post.
 const now = Date.now();
 let seq = 100;
-const post = (text, patch = {}) => ({id: ++seq, type: 'comment', time: 1796000000, text, ...patch});
+const time = Math.floor(now / 1000) - 3600; // an hour ago: fresh
+const post = (text, patch = {}) => ({id: ++seq, type: 'comment', time, text, ...patch});
 const parse = (text, patch) => parseComment(900, post(text, patch), now);
 const policy = {minAnnual: 120000, currency: 'USD', titleTerms: ['engineer'], requiredTerms: ['test'], excludedTerms: [], locations: [], remoteOnly: true};
 
@@ -44,7 +47,8 @@ test('pay: one annual range in one stated currency, otherwise unknown', () => {
   assert.deepEqual(pay('A | Engineer | $150k-$190k CAD or USD'), unknown, 'two currencies');
   assert.deepEqual(pay('A | Engineer | $150k-$190k | Manager | $180k-$220k'), unknown, 'ranges for different roles');
   assert.deepEqual(pay('A | Engineer | $150k-$190k | Toronto: CA$170k-$240k'), unknown, 'regional ranges');
-  assert.deepEqual(pay('A | Engineer | $150k-$190k | Canada'), [150000, 190000, 'USD'], 'dollar is stated for this range');
+  assert.deepEqual(pay('A | Engineer | $150k-$190k | Canada'), unknown, 'which dollar is unknown when the place is Canada');
+  assert.deepEqual(pay('A | Engineer | USD $150k-$190k | Canada'), [150000, 190000, 'USD'], 'USD stated');
   assert.deepEqual(pay('A | Engineer | $150k-$190k total compensation'), unknown, 'total comp includes more than base');
   assert.deepEqual(pay('A | Engineer | $100-150'), unknown, 'too small to be a salary');
   assert.deepEqual(pay('A | Engineer | raised $20-30M'), unknown);
@@ -61,7 +65,7 @@ test('pipe header: company, several roles, place, remote, pay, link, time', () =
   assert.deepEqual([j.salaryMin, j.salaryMax, j.currency], [150000, 190000, 'USD']);
   assert.equal(j.contact, 'https://example.test/careers');
   assert.equal(j.url, `https://news.ycombinator.com/item?id=${j.postingId}`);
-  assert.equal(j.postedAt, 1796000000000);
+  assert.equal(j.postedAt, time * 1000);
   assert.match(j.description, /Details & apply at https:\/\/example\.test\/careers or jobs@example\.test/);
   assert.equal(j.lowConfidence, false);
   assert.deepEqual(parsePublicJob(JSON.parse(JSON.stringify(publicJob(j)))), publicJob(j));
@@ -85,7 +89,7 @@ test('multi-role posts, different currencies and unusual headers', () => {
   const urlFirst = parse('https://www.example.test | Engineer | Remote | Full-time');
   assert.equal(urlFirst.company, 'example.test');
   const noRole = parse('Acme Test | Remote (EU) | Full time | $120k USD');
-  assert.equal(noRole.title, 'Role not stated in post header');
+  assert.equal(noRole.title, '', 'no placeholder text that title rules could match');
 });
 
 test('non-postings are kept but flagged, with nothing structured read from them', () => {
@@ -104,7 +108,7 @@ test('no posted pay goes to the review group but is never eligible; pay below th
   const result = assess(noPay, policy, now);
   assert.equal(result.eligible, false);
   assert.equal(result.review, true);
-  assert.match(REVIEW_GROUP, /needs review \(no posted pay\)/);
+  assert.match(REVIEW_GROUP, /needs review/);
   const withPay = assess(parse('Acme Test | Backend Engineer | REMOTE (US) | $150k-$190k<p>test'), policy, now);
   assert.deepEqual([withPay.eligible, withPay.review], [true, false]);
   const low = assess(parse('Acme Test | Backend Engineer | REMOTE (US) | $60k-$70k<p>test'), policy, now);
@@ -151,4 +155,99 @@ test('discovery finds the month, reads every top-level comment and never touches
   assert.equal((await discoverHN('', request)).title, 'Ask HN: Who is hiring? (December 2026)');
   await assert.rejects(() => discoverHN('2025-01', request), /No "Who is hiring\?" thread found for January 2025/);
   await assert.rejects(() => discoverHN('2026-12', async () => ({ok: false, status: 503})), /HTTP 503/);
+});
+
+test('foreign dollar prefixes and places never become USD (review PR3 #1)', () => {
+  const pay = h => headerPay(h).currency;
+  for (const h of ['A | Engineer | NT$1,500,000-2,000,000', 'A | Engineer | MX$600k-900k', 'A | Engineer | S$120k-180k', 'A | Engineer | S$ 120,000 - 180,000',
+    'A | Engineer | R$200k-300k', 'A | Engineer | Toronto, ON | Hybrid | $150k-$190k', 'A | Engineer | Sydney, Australia | $150k-$190k']) assert.equal(pay(h), null, h);
+  assert.equal(pay('A | Engineer | US$150k-$190k'), 'USD');
+  assert.equal(pay('A | Engineer | Austin, TX | $150k-$190k'), 'USD');
+});
+
+test('TC, OTE and all-in are not base pay, even when the word "base" appears (review PR3 #2)', () => {
+  const pay = h => headerPay(h).salaryMin;
+  for (const h of ['A | Engineer | $250k-$350k TC', 'A | Engineer | $250k-$350k all-in (cash + equity)', 'A | Engineer | $200k-$260k OTE (50/50 base/variable)',
+    'A | Engineer | $250k-$350k incl. equity']) assert.equal(pay(h), null, h);
+  assert.equal(pay('A | Engineer | $200k-$260k base, OTE $300k'), 200000);
+  assert.equal(pay('A | Engineer | base: $200k-$260k + equity'), 200000);
+});
+
+test('one role\'s range is not applied to a multi-role post (review PR3 #3)', () => {
+  const pay = h => headerPay(h).salaryMin;
+  assert.equal(pay('Acme | Junior Engineer ($90k), Staff Engineer ($200k-$250k) | Remote (US)'), null);
+  assert.equal(pay('Acme | Junior Engineer, Staff Engineer | Remote (US) | $200k-$250k (staff), junior DOE'), null);
+  assert.equal(pay('Acme | Engineer $100k-$120k, Manager | Remote (US)'), null);
+  assert.equal(pay('Acme | Engineer | Remote (US) | $200k-$250k'), 200000);
+});
+
+test('forged Hacker News listings cannot arrive through relays or carry links on other providers (review PR3 #4)', () => {
+  const key = generateSecretKey();
+  const hn = parse('Acme Test | Engineer | REMOTE (US) | $150k-$190k<p>test https://example.test/x');
+  assert.throws(() => makeEvent(hn, key), /never published/);
+  const forged = {...publicJob(hn), salaryMin: 300000, contact: 'https://evil.example/apply-here'};
+  const event = finalizeEvent({kind: 30382, created_at: Math.floor(Date.now() / 1000), tags: [['d', forged.id], ['t', 'evolve-jobs-v1']], content: JSON.stringify(forged)}, key);
+  assert.throws(() => readEvent(event), /Hacker News posts are not accepted/);
+  const lever = {version: 1, id: 'lever:acme:abc', provider: 'lever', board: 'acme', postingId: 'abc', title: 't', company: 'c', location: 'l', remote: true, description: 'd', salaryMin: null, salaryMax: null, currency: null, fetchedAt: now,
+    contact: 'https://evil.example', postedAt: 5, lowConfidence: {x: 1}, payUnread: true};
+  const clean = parsePublicJob(lever);
+  for (const k of ['contact', 'postedAt', 'lowConfidence', 'payUnread']) assert.equal(clean[k], undefined, k);
+  assert.throws(() => parsePublicJob({...publicJob(hn), lowConfidence: {x: 1}}));
+});
+
+test('old threads are not current: posts older than 45 days fail (review PR3 #5)', () => {
+  const old = parse('Acme Test | Backend Engineer | REMOTE (US) | $150k-$190k<p>test', {time: Math.floor(Date.parse('2023-11-14') / 1000)});
+  const result = assess(old, policy, now);
+  assert.equal(result.eligible, false);
+  assert.ok(result.reasons.includes('Posted over 45 days ago'));
+  assert.equal(result.review, false);
+  const undated = {...parse('Acme Test | Backend Engineer | REMOTE (US) | $150k-$190k<p>test'), postedAt: null};
+  assert.ok(assess(undated, policy, now).reasons.includes('Posted date unknown'));
+});
+
+test('a missing role is not matched as a title (review PR3 #6)', () => {
+  const j = parse('Acme | NYC | ONSITE | $200K-$300K<p>test');
+  assert.equal(j.title, '');
+  for (const term of ['head', 'post', 'role', 'state', 'header']) {
+    const r = assess(j, {...policy, titleTerms: [term], remoteOnly: false, locations: ['NYC']}, now);
+    assert.ok(r.reasons.includes('Role does not match'), term);
+  }
+});
+
+test('remote is not claimed against "Remote: No", "mostly in person" or "Remote | ONSITE" (review PR3 #7)', () => {
+  const remote = h => parse(`${h}<p>text`).remote;
+  for (const h of ['Acme | Engineer | NYC | Remote: No', 'Acme | Engineer | NYC | Remote? No', 'Acme | Engineer | Fort Myers, FL (mostly in person, some remote)',
+    'Acme | Engineer | Full-time / Remote | ONSITE', 'Acme | Engineer | REMOTE | Hybrid']) assert.equal(remote(h), false, h);
+  assert.equal(remote('Acme | Engineer | Remote (US) | Full-time'), true);
+});
+
+test('long headers do not freeze parsing (40,000 digits)', () => {
+  const start = Date.now();
+  const j = parse(`Acme | Engineer | Remote | ${'1'.repeat(40000)}-${'2'.repeat(40000)} ${'a@'.repeat(5000)}`);
+  assert.equal(j.salaryMin, null);
+  assert.ok(Date.now() - start < 1000, `took ${Date.now() - start} ms`);
+});
+
+test('US, USA and North America satisfy a "United States" location rule; unnamed places do not', () => {
+  const loc = text => assess(parse(`Acme Test | Backend Engineer | ${text} | $150k-$190k<p>test`), {...policy, locations: ['United States']}, now).reasons.includes('Location does not match');
+  for (const t of ['REMOTE (US)', 'Remote USA', 'Remote, North America', 'Remote (United States)']) assert.equal(loc(t), false, t);
+  for (const t of ['Remote', 'Austin', 'Remote (Australia)', 'Remote, EU only (not us)']) assert.equal(loc(t), true, t);
+});
+
+test('pay that was posted but not read is flagged, and a partial thread makes the CLI summary fail', async () => {
+  const j = parse('Acme Test | Backend Engineer | REMOTE (US) | $199K–$249K, 3 days/wk<p>test');
+  assert.deepEqual([j.salaryMin, j.payUnread], [null, true]);
+  assert.equal(parse('Acme Test | Backend Engineer | REMOTE (US) | Full-time<p>test').payUnread, false);
+  const items = {900: {id: 900, kids: [1, 2]}, 1: post('Acme Test | Engineer | Remote | Full-time', {id: 1})};
+  const request = async url => {
+    if (url.startsWith('https://hn.algolia.com/')) return {ok: true, json: async () => ({hits: [{objectID: '900', title: 'Ask HN: Who is hiring? (December 2026)'}]})};
+    const item = items[Number(/item\/(\d+)\.json$/.exec(url)?.[1])];
+    return item ? {ok: true, json: async () => item} : {ok: false, status: 500};
+  };
+  const result = await discoverHN('', request);
+  assert.equal(result.failed, 1);
+  const summary = hnSummary(result);
+  assert.equal(summary.ok, false);
+  assert.match(summary.text, /1 of 2 comments failed to load/);
+  assert.equal(hnSummary({...result, failed: 0}).ok, true);
 });

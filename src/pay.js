@@ -54,13 +54,16 @@ export function textPayTiers(text) {
   });
   return unread ? [] : tiers;
 }
-// US states: code to name, plus the metro names tier labels use. A region such as "CA" also matches "California",
-// "Bay Area", "SF" and so on; any region you list that is a state code or name is expanded the same way.
+// US states: code to name. A state entry in payRegions ("CA") matches only that state's code and name in a tier label
+// ("California", "CA" as a token); it never implies a metro, because a tier for "SF, NYC, Sea, LA" would overstate pay for
+// someone elsewhere in the state. Metros are separate entries you list yourself (see METROS).
 export const US_STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington State', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'Washington D.C.'};
-const METROS = {CA: ['Bay Area', 'San Francisco', 'SF', 'Silicon Valley', 'San Jose', 'Los Angeles', 'LA', 'San Diego', 'Sacramento'], NY: ['NYC', 'New York City', 'Brooklyn'], WA: ['Seattle'], TX: ['Austin', 'Dallas', 'Houston'], MA: ['Boston'], CO: ['Denver', 'Boulder'], IL: ['Chicago'], DC: ['D.C.', 'Washington DC']};
+const METROS = {'sf bay area': ['SF Bay Area', 'Bay Area', 'San Francisco', 'SF', 'Silicon Valley', 'San Jose'], 'los angeles': ['Los Angeles', 'LA'], 'san diego': ['San Diego'], nyc: ['NYC', 'New York City', 'Brooklyn'], seattle: ['Seattle', 'Sea'], austin: ['Austin'], boston: ['Boston'], denver: ['Denver', 'Boulder'], chicago: ['Chicago'], 'washington dc': ['Washington DC', 'Washington D.C.', 'D.C.']};
 export const regionAliases = regions => [...new Set(regions.flatMap(r => {
-  const code = Object.keys(US_STATES).find(c => c === r.trim() || US_STATES[c].toLowerCase() === r.trim().toLowerCase());
-  return code ? [r, code, US_STATES[code].replace(/ State$/, ''), US_STATES[code], ...(METROS[code] || [])] : [r];
+  const t = r.trim(), key = t.toLowerCase();
+  const code = Object.keys(US_STATES).find(c => c === t || US_STATES[c].toLowerCase() === key);
+  if (code) return [r, code, US_STATES[code], US_STATES[code].replace(/ State$/, '')].filter(x => !(code === 'WA' && x === 'Washington')); // plain "Washington" is also the capital's name
+  return [r, ...(METROS[key] || [])];
 }))];
 const wholeWord = t => new RegExp(`(?<![A-Za-z])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z])`, t.length <= 3 && t === t.toUpperCase() ? '' : 'i');
 // The pay that applies to you: base pay in your currency only (other currencies and OTE are never compared). With
@@ -77,10 +80,10 @@ export function effectivePay(job, policy = {}) {
     return {...none, note: other ? `pay in ${other}, not compared with ${currency}` : tiers.some(t => t.kind === 'ote') ? 'pay posted as on-target earnings only, not compared with a base-salary floor' : null};
   }
   const regions = regionAliases(policy.payRegions || []).map(wholeWord);
-  const named = regions.length ? same.filter(t => regions.some(r => r.test(t.label))) : [];
+  const named = regions.length ? same.filter(t => regions.some(r => r.test(t.label.replace(/\b(outside|excluding|except)\b[^,;)]*/gi, ' ')))) : []; // "outside of the Bay area" names no region
   const pool = named.length ? named : same;
   const pick = pool.reduce((a, b) => b.min < a.min ? b : a);
   const ote = tiers.some(t => t.kind === 'ote') ? '; an on-target-earnings range is also posted and is not used' : '';
-  const note = same.length > 1 ? (named.length ? `tier matches your region (${pick.label})` : `no tier names your region; lowest ${currency} tier used`) + ote : ote.slice(2) || null;
+  const note = same.length > 1 ? (named.length ? (named.length > 1 ? `${named.length} tiers name your region; the lowest used (${pick.label})` : `tier matches your region (${pick.label})`) : `no tier names your region; lowest ${currency} tier used`) + ote : ote.slice(2) || null;
   return {min: pick.min, max: pick.max, currency, kind: 'base', source: pick.source || legacy, tier: pick.label || null, note};
 }

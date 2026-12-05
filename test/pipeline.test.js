@@ -68,7 +68,11 @@ test('multi-tier pay keeps every tier; a tier naming your region wins, otherwise
   assert.deepEqual([affirm.min, affirm.max, affirm.source], [195000, 255000, 'description']);
   assert.match(affirm.tier, /\(CA, WA, NY, NJ, CT\)/);
   assert.equal(effectivePay(job({}, {content: AFFIRM}), {currency: 'USD'}).min, 172000);
-  assert.equal(effectivePay(ch, {currency: 'USD', payRegions: ['CA']}).tier, 'US Premium (SF, NYC, Sea, LA)'); // CA also matches SF and LA
+  const ca = effectivePay(ch, {currency: 'USD', payRegions: ['CA']}); // a state never implies its metros
+  assert.deepEqual([ca.tier, ca.min], ['All other US locations', 170000]);
+  assert.match(ca.note, /no tier names your region/);
+  assert.equal(effectivePay(ch, {currency: 'USD', payRegions: ['CA', 'SF Bay Area']}).tier, 'US Premium (SF, NYC, Sea, LA)');
+  assert.equal(effectivePay(ch, {currency: 'USD', payRegions: ['Los Angeles']}).min, 190000);
   assert.equal(assess(ch, {...policy, payRegions: ['TX'], minAnnual: 175000}, Date.parse('2026-12-05T12:00:00Z')).eligible, false); // the 170K tier applies, not the 190K one
 });
 
@@ -171,10 +175,16 @@ test('country US keeps US places that share a name with a foreign place; regions
   const where = location => assess({...job({salaryMin: 160000, salaryMax: 170000, currency: 'USD', payTiers: []}), location}, policy, now).reasons.join();
   for (const l of ['Albuquerque, New Mexico', 'Vancouver, WA', 'Ontario, CA', 'London, KY', 'Peru, IN', 'Berlin, NH', 'Toronto, OH']) assert.doesNotMatch(where(l), /outside/, l);
   for (const l of ['Toronto, ON', 'Berlin, DE', 'Mexico City', 'Vancouver, British Columbia']) assert.match(where(l), /outside/, l);
-  const tiers = [{label: 'Bay Area and Los Angeles', min: 200000, max: 250000}, {label: 'All other US', min: 170000, max: 220000}].map(t => ({...t, currency: 'USD', kind: 'base', source: 'api'}));
-  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['CA']}).min, 200000);
-  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['California']}).min, 200000);
-  assert.equal(effectivePay({payTiers: tiers}, {currency: 'USD', payRegions: ['TX']}).min, 170000);
+  const mk = rows => rows.map(([label, min, max]) => ({label, min, max, currency: 'USD', kind: 'base', source: 'api'}));
+  const twilio = mk([['Based in New York, New Jersey, Washington State, or California (outside of the San Francisco Bay area)', 168480, 210600], ['Based in the San Francisco Bay area', 187200, 234000], ['All other US locations', 159120, 198900]]);
+  assert.equal(effectivePay({payTiers: twilio}, {currency: 'USD', payRegions: ['CA']}).min, 168480); // "California" matches, the Bay Area tier does not
+  assert.equal(effectivePay({payTiers: twilio}, {currency: 'USD', payRegions: ['California', 'SF Bay Area']}).min, 168480); // both match: the lower one
+  assert.equal(effectivePay({payTiers: twilio}, {currency: 'USD', payRegions: ['SF Bay Area']}).min, 187200);
+  const two = mk([['California - Bay Area', 200000, 250000], ['California - other', 180000, 230000], ['All other US', 150000, 200000]]);
+  const amb = effectivePay({payTiers: two}, {currency: 'USD', payRegions: ['CA']});
+  assert.deepEqual([amb.min, amb.tier], [180000, 'California - other']);
+  assert.match(amb.note, /2 tiers name your region; the lowest used/);
+  assert.equal(effectivePay({payTiers: two}, {currency: 'USD', payRegions: ['TX']}).min, 150000);
 });
 
 test('relay copies carry no dates; match output escapes C1 and bidi characters', () => {

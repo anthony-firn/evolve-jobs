@@ -7,7 +7,7 @@
 
 It also searches employer boards and the monthly Hacker News "Who is hiring?" thread against your rules: a pay floor, remote, title and location. It is conservative on purpose. A post whose annual pay it cannot read is shown for review, never counted as a match.
 
-**Status: early.** Posting checks, search and pay reading are tested against recorded API responses. An optional Lever form-filling extension is a prototype; see [Optional: application assistant](#optional-application-assistant).
+**Status: early.** Posting checks, search and pay reading are tested against recorded API responses. An optional Lever form-filling extension is a prototype. It fills a form and stops for your review; see [Optional: application assistant](#optional-application-assistant).
 
 ## Check a posting
 
@@ -85,9 +85,9 @@ from -1 (the work does real harm) to +1 (it clearly helps), separately from pay 
 - **Company facts** in a companies file (`private/companies.json` by default) are the real evidence: your own judgment with sources, kept private.
   Postings only hint. Benefits boilerplate is ignored, and a positive category needs two different phrases. A veto
   needs one phrase, so expect the odd false alarm; a company entry with `"clears": ["gambling"]` settles it.
-- **Karma-adjusted pay** = pay × (1 + `exchangeRate` × score). At the default 0.25, a +0.8 health-care role at $160K
+- **Karma-adjusted pay** = pay * (1 + `exchangeRate` * score). At the default 0.25, a +0.8 health-care role at $160K
   ranks above a -0.1 ad-tech role at $180K. Set `exchangeRate` to 0 to rank by pay alone.
-- `minScore` (default -0.2) blocks low-impact work; `minWorkplace` (1–5, off by default) blocks companies whose
+- `minScore` (default -0.2) blocks low-impact work; `minWorkplace` (1 to 5, off by default) blocks companies whose
   recorded review rating is lower.
 
 ```json
@@ -131,11 +131,14 @@ Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `c
 
 This part is a prototype, tested only against local fixtures. No real application was submitted during development. It is separate from checking and search, and none of the above needs it.
 
-**What it does.** A Chromium extension (not in a store; build it with `npm run build` and load `dist/extension` unpacked, or download the ZIP from the workspace; unzip it, open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and select the `extension` folder) fills and submits the standard Lever hosted application form from a saved profile, PDF résumé and exact-label answers. An optional Node worker (`node src/cli.js apply`, needs `npx playwright install chromium`) does the same in a visible browser. Greenhouse and Ashby listings are search-only; apply to them by hand. Hacker News listings are never applied to.
+**What it does.** A Chromium extension (not in a store; build it with `npm run build` and load `dist/extension` unpacked, or download the ZIP from the workspace; unzip it, open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and select the `extension` folder) fills the standard Lever hosted application form from a saved profile, PDF resume and exact-label answers, then stops and shows what the form will send. You submit it with the form's own Submit button, or skip it. An optional Node worker (`node src/cli.js apply`, needs `npx playwright install chromium`) does the same in a visible browser window. Greenhouse and Ashby listings are search-only; apply to them by hand. Hacker News listings are never applied to.
+
+![The review panel on a fictional Lever-style form: every answer and the attached resume, with Skip and Go to the Submit button. Nothing is sent until the person clicks Submit application.](docs/review-step.jpg)
 
 **What you control.**
 - You export an application plan from the workspace, import it into the extension, and enable specific employer boards. Nothing applies to a board you have not enabled.
-- Starting the queue (**Start application queue**, or running `apply`) is your authorization to submit to matching roles on those boards without a further per-application confirmation. There is a **Stop queue** button.
+- **Review is on by default.** Starting the queue (**Start application queue**, or running `apply`) fills one matching application at a time and opens it in a tab (or the worker's window). A panel lists every answer and the attached file. Nothing is sent until you click **Submit application** on the form; **Skip this job** or closing the tab sends nothing, and the queue moves on. A form waits as long as its tab stays open; the worker waits up to 30 minutes. There is a **Stop queue** button.
+- **Submitting without review is a separate opt-in, off by default:** the extension's "Advanced: submit without review" box, or `"autoSubmit": true` under `automation` for the worker. With it on, starting the queue authorizes each matching application to be sent with no further confirmation. Only `true` turns it on; any other value is rejected.
 - A daily cap of 1 to 25 attempts per UTC day is required (3 by default in the panel); every attempt counts, including ones that stop early.
 - You must tick that your profile and answers are truthful. The profile stays in `chrome.storage.local` (the worker keeps it in a local config file); it goes only to the employer's form. The extension's host permissions are the Lever public API and Lever hosted forms.
 - It has no external messaging bridge and opens fresh tabs for enabled employers only. Each job is fetched from the employer again just before its form is opened.
@@ -155,6 +158,8 @@ npm test
 npm run build
 ```
 
-Tests cover pay reading, location and qualification exclusions, stale data, posting checks, signed events, privacy allowlists, duplicate and daily-cap reservations, and form filling and refusal. No test sends a real application. Contributions should keep personal data local and say which application forms they support.
+Tests cover pay reading, location and qualification exclusions, stale data, posting checks, signed events, privacy allowlists, duplicate and daily-cap reservations, form filling and refusal, and the review step (nothing is sent until a person clicks Submit; skip and closed tabs send nothing; automatic submit only when opted in). No test sends a real application. Contributions should keep personal data local and say which application forms they support.
 
 Apache 2.0. See [LICENSE](LICENSE).
+
+Support development (optional): Evolve Jobs is free and stays free either way. Support pays for hosting and development time, with no rewards, perks or returns, and it is not tax-deductible. See [evolvetech.dev/support](https://www.evolvetech.dev/support/).

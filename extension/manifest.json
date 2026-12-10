@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Evolve Jobs \u2014 Local application companion",
+  "name": "Evolve Jobs - Local application companion",
   "version": "0.1.0",
-  "description": "Apply to enabled employers using your local profile and WASM search rules.",
+  "description": "Fill applications for enabled employers from your local profile, then stop for your review before anything is sent.",
   "permissions": [
     "storage",
     "alarms"

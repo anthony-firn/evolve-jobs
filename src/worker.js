@@ -27,7 +27,8 @@ export class Ledger {
 
 export function validateAutomation(config) {
   if (config.automation?.enabled !== true || !Array.isArray(config.automation.employers) || !config.automation.employers.length) throw new Error('Enable automation and select trusted employer boards in your private config');
-  if (!Number.isInteger(config.automation.maxPerDay) || config.automation.maxPerDay < 1 || config.automation.maxPerDay > 25) throw new Error('maxPerDay must be 1–25');
+  if (!Number.isInteger(config.automation.maxPerDay) || config.automation.maxPerDay < 1 || config.automation.maxPerDay > 25) throw new Error('maxPerDay must be 1 to 25');
+  if (config.automation.autoSubmit !== undefined && typeof config.automation.autoSubmit !== 'boolean') throw new Error('autoSubmit must be true or false (false, the default, stops for your review)');
   const p = config.profile;
   if (!p?.name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '') || !p.resume || !statSync(p.resume).isFile()) throw new Error('Set your real name, email and local resume file');
   if (!config.automation.confirmTruthfulProfile) throw new Error('Confirm the profile and saved answers are truthful');
@@ -58,7 +59,12 @@ export async function fillLever(page, profile) {
   if (invalid) throw new Error('Required form fields incomplete');
 }
 
-export async function apply(job, config, ledger, launch = () => chromium.launch({headless: false})) {
+const CONFIRMED = /application (has been )?(successfully )?(submitted|received)|thank you for applying/i;
+const REVIEW_MINUTES = 30;
+
+// Fills the form, then by default waits for the person to click Submit in the visible window; the worker never clicks it.
+// Only automation.autoSubmit === true restores unattended submission.
+export async function apply(job, config, ledger, launch = () => chromium.launch({headless: false}), {log = message => console.error(message), reviewMinutes = REVIEW_MINUTES} = {}) {
   validateAutomation(config);
   // Greenhouse and Ashby listings are for discovery and matching; their forms have no tested adapter yet.
   if (job.provider !== 'lever') throw new Error(`Automatic applications support Lever forms only; apply to ${job.provider} listings by hand`);
@@ -76,10 +82,27 @@ export async function apply(job, config, ledger, launch = () => chromium.launch(
     await fillLever(page, config.profile);
     const submit = page.getByRole('button', {name: /^submit application$/i});
     if (await submit.count() !== 1) throw new Error('Standard submit control not found');
-    ledger.status(live.id, 'submitting', 'Submission may have been sent; never automatically retry');
-    submitting = true;
-    await submit.click();
-    await page.getByText(/application (has been )?(successfully )?(submitted|received)|thank you for applying/i).first().waitFor({timeout: 20000});
+    if (config.automation.autoSubmit === true) {
+      ledger.status(live.id, 'submitting', 'Submission may have been sent; never automatically retry');
+      submitting = true;
+      await submit.click();
+    } else {
+      ledger.status(live.id, 'review', 'Filled; waiting for you to review it and click Submit in the browser window');
+      log(`${live.id}: filled, nothing sent. Check every answer in the browser window, then click Submit application yourself. Close the window to skip (waits up to ${reviewMinutes} minutes).`);
+      // The form posts back to its own address. That request, made by the person's click, is the only sign of sending.
+      const path = new URL(live.applyUrl).pathname;
+      const sent = await Promise.race([
+        page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).origin === 'https://jobs.lever.co' && new URL(r.url()).pathname === path, {timeout: reviewMinutes * 60000}).then(() => true, () => false),
+        new Promise(resolve => page.once('close', () => resolve(false))),
+      ]);
+      if (!sent) {
+        ledger.status(live.id, 'needs-review', 'Not submitted: the window closed or the review time ran out; Evolve Jobs sent nothing');
+        return 'not-sent';
+      }
+      ledger.status(live.id, 'submitting', 'You submitted it; never automatically retry');
+      submitting = true;
+    }
+    await page.getByText(CONFIRMED).first().waitFor({timeout: 20000});
     ledger.status(live.id, 'submitted', 'Employer page displayed a submission confirmation');
     return 'submitted';
   } catch (error) {

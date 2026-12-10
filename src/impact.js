@@ -40,7 +40,7 @@ export function impactPolicy(p = {}) {
   const merged = {...DEFAULT_IMPACT, ...p, categories: {...DEFAULT_CATEGORIES, ...(p.categories || {})}};
   if (!Number.isFinite(merged.exchangeRate) || merged.exchangeRate < 0 || merged.exchangeRate > 1) throw new Error('impact.exchangeRate must be between 0 and 1');
   if (!Number.isFinite(merged.minScore) || merged.minScore < -1 || merged.minScore > 1) throw new Error('impact.minScore must be between -1 and 1');
-  if (merged.minWorkplace !== null && !(merged.minWorkplace >= 1 && merged.minWorkplace <= 5)) throw new Error('impact.minWorkplace must be null or 1–5');
+  if (merged.minWorkplace !== null && !(merged.minWorkplace >= 1 && merged.minWorkplace <= 5)) throw new Error('impact.minWorkplace must be null or 1 to 5');
   for (const [name, c] of Object.entries(merged.categories)) {
     if (!Number.isFinite(c.weight) || c.weight < -1 || c.weight > 1 || !Array.isArray(c.terms) || c.terms.some(t => typeof t !== 'string' || !t.trim())) throw new Error(`Invalid impact category ${name}`);
   }

@@ -78,7 +78,7 @@ function rawLines(r) {
   const j = r.listing, pay = j.salaryMin ? effectivePay(j, {currency: j.currency}) : null, line = (d, label) => d ? `${label}: ${formatDate(d.at)}, ${d.days} days ago [${d.field}] ${FIELD_HELP[d.field] || ''}${d.boardWide ? ` ${d.boardWide.same} of ${d.boardWide.total} postings on this board share this update date (a board-wide change), so it says nothing about this posting.` : ''}`.trim() : `${label}: not given by this board's API`;
   return [
     `Live: ${j.title} at ${j.company} (${j.provider})`, line(r.posted, 'Posted'), line(r.updated, 'Updated'),
-    j.salaryMin ? `Posted pay: ${j.currency} ${pay.min.toLocaleString()} – ${pay.max ? pay.max.toLocaleString() : 'undisclosed'} / year${j.payTiers?.length > 1 ? ` (lowest of ${j.payTiers.length} tiers)` : ''}${j.payTiers?.some(t => t.kind === 'base' && t.source === 'description') ? ' [read from the description text]' : ''}` : j.payField ? 'Posted pay: not read as a plain annual base range' : 'Posted pay: none given',
+    j.salaryMin ? `Posted pay: ${j.currency} ${pay.min.toLocaleString()} - ${pay.max ? pay.max.toLocaleString() : 'undisclosed'} / year${j.payTiers?.length > 1 ? ` (lowest of ${j.payTiers.length} tiers)` : ''}${j.payTiers?.some(t => t.kind === 'base' && t.source === 'description') ? ' [read from the description text]' : ''}` : j.payField ? 'Posted pay: not read as a plain annual base range' : 'Posted pay: none given',
     `Location: ${j.location || 'not stated'}${j.remote ? ' (remote)' : ''}`,
     `Other open postings with the same title at this company: ${r.sameTitle} at the same location, ${r.sameTitleElsewhere} at other locations`,
     ...(r.flags.length ? ['Flags:', ...r.flags.map(f => `- ${f}`)] : ['Flags: none']),

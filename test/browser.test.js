@@ -114,7 +114,7 @@ test('Check a posting works under the real CSP with mocked employer responses, s
     await page.locator('#boards').fill('greenhouse:acme');await page.locator('#discover').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Fetched 2'));
     const list=await page.locator('#listings').textContent();
-    assert.match(list,/Posted .*\(200 days ago\) · from the employer’s first_published field/);
+    assert.match(list,/Posted .*\(200 days ago\) \| from the employer's first_published field/);
     assert.match(await page.locator('#listings .job p.small[title]').first().getAttribute('title'),/Greenhouse first_published/);
     await page.locator('[name=maxAgeDays]').fill('90');await page.locator('#rules button').click();
     assert.match(await page.locator('#listings').textContent(),/Posted over 90 days ago/);

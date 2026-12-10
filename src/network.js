@@ -1,7 +1,7 @@
 import {SimplePool, finalizeEvent, verifyEvent} from 'nostr-tools';
 import {KIND, TOPIC, parsePublicJob, publicJob} from './core.js';
 export function relayURLs(urls) {
-  if (!Array.isArray(urls) || urls.length < 1 || urls.length > 8 || urls.some(x => {try {return new URL(x).protocol !== 'wss:';} catch {return true;}})) throw new Error('Choose 1–8 wss:// relays');
+  if (!Array.isArray(urls) || urls.length < 1 || urls.length > 8 || urls.some(x => {try {return new URL(x).protocol !== 'wss:';} catch {return true;}})) throw new Error('Choose 1 to 8 wss:// relays');
   return urls;
 }
 export function makeEvent(job, key) {

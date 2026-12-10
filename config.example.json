@@ -18,6 +18,6 @@
     "resume": "/absolute/path/to/resume.pdf",
     "answers": {}
   },
-  "automation": {"enabled": false, "employers": [], "maxPerDay": 3, "confirmTruthfulProfile": false},
+  "automation": {"enabled": false, "employers": [], "maxPerDay": 3, "confirmTruthfulProfile": false, "autoSubmit": false},
   "relays": ["wss://relay.damus.io", "wss://nos.lol"]
 }

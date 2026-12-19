@@ -25,7 +25,7 @@ function collapseVariants(rows) {
   return [...groups.values()].map(([first, ...others]) => ({...first, variants: others.map(({job, result}) => ({id: job.id, location: job.location, pay: result.pay}))}));
 }
 // JSON.stringify leaves C1 controls and bidi/zero-width characters raw; they could steer a terminal, so escape them.
-const jsonLine = value => JSON.stringify(value).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060\u2066-\u2069\ufeff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const jsonLine = (value, indent) => JSON.stringify(value, null, indent).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060\u2066-\u2069\ufeff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const postedOf = job => {const at = job.listedAt ?? job.postedAt ?? null; return at == null ? {posted: null, postedField: null} : {posted: formatDate(at), postedField: job.listedField ?? 'comment time'};};
 try {
   if (command === 'discover') {
@@ -33,7 +33,7 @@ try {
     const jobs = [];
     let failed = false;
     for (const board of args) {try {jobs.push(...await discover(board));} catch(error) {console.error(error.message); failed = true;}}
-    process.stdout.write(JSON.stringify(jobs, null, 2)+'\n');
+    process.stdout.write(jsonLine(jobs, 2)+'\n');
     if (failed) process.exitCode = 1;
   } else if (command === 'check') {
     // Is this posting still real? One Lever, Greenhouse or Ashby job link; facts from the employer's public API only.
@@ -44,7 +44,7 @@ try {
   } else if (command === 'discover-hn') {
     // Hacker News "Who is hiring?" for a month (YYYY-MM, default latest). Parsed listings go to stdout, stats to stderr.
     const {title, comments, failed, jobs} = await discoverHN(args[0]);
-    process.stdout.write(JSON.stringify(jobs, null, 2)+'\n');
+    process.stdout.write(jsonLine(jobs, 2)+'\n');
     const summary = hnSummary({title, comments, failed, jobs});
     console.error(`${summary.text} Posts without a readable pay range show as "${REVIEW_GROUP}" in match output; HN listings are never auto-applied.`);
     if (!summary.ok) process.exitCode = 1;
@@ -75,9 +75,9 @@ try {
   } else if (command === 'history') {
     if (!existsSync('private/applications.sqlite')) {console.log('[]'); process.exit(0);}
     const ledger = new Ledger('private/applications.sqlite');
-    try {console.log(JSON.stringify(ledger.all(),null,2));} finally {ledger.close();}
+    try {console.log(jsonLine(ledger.all(),2));} finally {ledger.close();}
   } else if (command === 'relay-pull') {
-    console.log(JSON.stringify(await receive(args),null,2));
+    console.log(jsonLine(await receive(args),2));
   } else if (command === 'relay-publish') {
     const [file, ...urls] = args;
     const config = loadConfig('private/config.json');

@@ -9,7 +9,7 @@ import {textPayTiers, effectivePay} from '../src/pay.js';
 import {rank} from '../src/impact.js';
 import {generateSecretKey} from 'nostr-tools';
 import {makeEvent, readEvent} from '../src/network.js';
-import {loadConfig} from '../src/worker.js';
+import {loadConfig, Ledger} from '../src/worker.js';
 
 const now = Date.now();
 const iso = days => new Date(now - days * 86400000).toISOString();
@@ -218,4 +218,15 @@ test('state entries never pick metro tiers; dot thousands are read as thousands'
   // Twilio 8410798: "$140.400- $175.000" is 140,400; the unread tier makes the text pay unknown
   assert.deepEqual(textPayTiers('Bay Area: base salary $156,000 - $195,000\nCalifornia (outside of the San Francisco Bay Area): $140.400- $175.000'), []);
   assert.deepEqual(textPayTiers('Base salary: $150,000.00 - $200,000.00').map(t => t.min), [150000]);
+});
+
+test('history output escapes C1 and bidi characters from ledger notes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ej-'));
+  const ledger = new Ledger(join(dir, 'private/applications.sqlite'));
+  ledger.reserve('lever:x:1', 3);
+  ledger.status('lever:x:1', 'needs-review', 'Unanswered field: \u009b31m‮');
+  ledger.close();
+  const out = execFileSync('node', [join(import.meta.dirname, '../src/cli.js'), 'history'], {cwd: dir, encoding: 'utf8'});
+  assert.doesNotMatch(out, /[\u0080-\u009f‮]/);
+  assert.match(out, /\\u009b31m\\u202e/);
 });

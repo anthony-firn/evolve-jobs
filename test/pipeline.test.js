@@ -224,9 +224,9 @@ test('history output escapes C1 and bidi characters from ledger notes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ej-'));
   const ledger = new Ledger(join(dir, 'private/applications.sqlite'));
   ledger.reserve('lever:x:1', 3);
-  ledger.status('lever:x:1', 'needs-review', 'Unanswered field: \u009b31m‮');
+  ledger.status('lever:x:1', 'needs-review', 'Unanswered field: \u009b31m\u202e');
   ledger.close();
   const out = execFileSync('node', [join(import.meta.dirname, '../src/cli.js'), 'history'], {cwd: dir, encoding: 'utf8'});
-  assert.doesNotMatch(out, /[\u0080-\u009f‮]/);
+  assert.doesNotMatch(out, /[\u0080-\u009f\u202e]/);
   assert.match(out, /\\u009b31m\\u202e/);
 });

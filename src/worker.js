@@ -100,7 +100,7 @@ export async function apply(job, config, ledger, launch = () => chromium.launch(
         ledger.status(live.id, 'needs-review', 'Not submitted: the window closed or the review time ran out; Evolve Jobs sent nothing');
         return 'not-sent';
       }
-      ledger.status(live.id, 'submitting', 'You submitted it; never automatically retry');
+      ledger.status(live.id, 'submitting', 'The form was submitted; never automatically retry');
       submitting = true;
     }
     await page.getByText(CONFIRMED).first().waitFor({timeout: 20000});

@@ -77,7 +77,7 @@ function reviewPanel(submit,items,fill,skip){
     button{font:inherit;font-weight:650;border-radius:7px;padding:9px 12px;cursor:pointer;margin:4px 6px 0 0}.go{background:#b9ed95;color:#142115;border:0}.skip{background:transparent;color:#edf2ef;border:1px solid #40545e}
     .small{font-size:12px;color:#a6b6ba}.min .body{display:none}[hidden]{display:none}</style>
     <section class="box" role="dialog" aria-labelledby="t"><h2 id="t">Review before anything is filled</h2><div class="body">
-    <p id="lead">Nothing is filled in yet. These are the answers Evolve Jobs would put in this form. Once a field is filled, the employer's page can read it, even before you submit.</p>
+    <p id="lead">Nothing is filled in yet, so the page has none of your answers. These are the answers Evolve Jobs would put in this form. Once you click Fill, the employer's page holds them and its scripts can read or send them without your click.</p>
     <dl id="list"></dl>
     <button class="go" id="fill" type="button">Fill the form</button><button class="go" id="goto" type="button" hidden>Go to the Submit button</button><button class="skip" id="skip" type="button">Skip this job</button>
     <p class="small" id="note">Skipping closes this tab and sends nothing. You can still change any answer on the form after it is filled.</p></div>
@@ -94,11 +94,11 @@ function reviewPanel(submit,items,fill,skip){
     if(!event.isTrusted||filled)return;
     filled=true;const complete=fill();render();
     $('t').textContent='Review before you send';$('fill').hidden=true;$('goto').hidden=false;
-    $('lead').textContent=`Evolve Jobs filled this form. Nothing has been sent, but the employer's page can already read what is in the fields. Check every answer, then click Submit application on the form yourself.${complete?'':' Some required fields are still empty: fill them in yourself.'}`;
+    $('lead').textContent=`Evolve Jobs filled this form and has not clicked Submit. The employer's page now holds these answers, and its scripts can read or send them without your click. Check every answer, then click Submit application on the form yourself.${complete?'':' Some required fields are still empty: fill them in yourself.'}`;
   });
   $('goto').addEventListener('click',event=>{if(!event.isTrusted)return;submit.scrollIntoView({block:'center'});submit.focus();});
   $('skip').addEventListener('click',async event=>{if(!event.isTrusted)return;event.target.disabled=true;try{await skip();}catch(error){event.target.disabled=false;$('lead').textContent=error.message;}});
   $('hide').addEventListener('click',()=>{const box=root.querySelector('.box');box.classList.toggle('min');$('hide').textContent=box.classList.contains('min')?'Show':'Hide';});
   document.documentElement.append(host);
-  return {submitted(){$('t').textContent='You submitted this form';$('lead').textContent='These are the answers you sent. Evolve Jobs recorded it and will not send this application again.';for(const id of ['fill','goto','skip','note'])$(id).remove();}};
+  return {submitted(){$('t').textContent='This form was submitted';$('lead').textContent='These are the answers the form held when it was submitted. Evolve Jobs recorded it and will not send this application again.';for(const id of ['fill','goto','skip','note'])$(id).remove();}};
 }

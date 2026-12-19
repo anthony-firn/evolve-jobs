@@ -49,7 +49,7 @@ async function handle(message,sender){
     if(message.type==='stop')state.running=false;
     await chrome.storage.local.set({state});
     if(message.type==='start')queueMicrotask(()=>locked(advance));
-    return {message:message.type==='stop'?'Queue stopped. An application already open stays open; close its employer tab to end it.':autoSubmit(data.settings)?'Queue started. Automatic submit is on: matching applications are sent without your review.':'Queue started. Each filled application opens in a tab and waits for you to review it and click Submit.'};
+    return {message:message.type==='stop'?'Queue stopped. An application already open stays open; close its employer tab to end it.':autoSubmit(data.settings)?'Queue started. Automatic submit is on: matching applications are sent without your review.':'Queue started. Each application opens in a tab, shows the answers it would fill, and waits for you to click Fill the form, review it and click Submit.'};
   }
   const entry=state.history.find(x=>x.id===state.active);
   const senderURL=sender.url?new URL(sender.url):null;

@@ -7,6 +7,8 @@
 - In the browser: **Check a posting** at [evolvetech.dev/play/evolve-jobs](https://www.evolvetech.dev/play/evolve-jobs/). No account, and none of your searches go through a server of ours.
 - From a clone: `node src/cli.js check <job link>` (exit code 2 if the posting is not listed).
 
+[![The live page: search rules, employer board search and the posting check](docs/live-page.png)](https://www.evolvetech.dev/play/evolve-jobs/)
+
 It also searches employer boards and the monthly Hacker News "Who is hiring?" thread against your rules: a pay floor, remote, title and location. It is conservative on purpose. A post whose annual pay it cannot read is shown for review, never counted as a match.
 
 **Status: early.** Posting checks, search and pay reading are tested against recorded API responses. An optional Lever form-filling extension is a prototype. It fills a form and stops for your review; see [Optional: application assistant](#optional-application-assistant).

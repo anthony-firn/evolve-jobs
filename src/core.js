@@ -225,6 +225,7 @@ export function parsePublicJob(raw) {
   for (const key of ['salaryMin','salaryMax']) if (raw[key] !== null && (!Number.isFinite(raw[key]) || raw[key] <= 0)) throw new Error('Invalid pay');
   if (raw.currency !== null && !/^[A-Z]{3}$/.test(raw.currency)) throw new Error('Invalid currency');
   const clean = publicJob(raw);
+  if (raw.provider !== 'hn') {clean.title = clean.title.slice(0, 300); clean.company = clean.company.slice(0, 100);} // as fetched listings are; a peer or an imported file cannot fill a card
   if (raw.provider === 'hn') {
     if (raw.contact != null && (typeof raw.contact !== 'string' || raw.contact.length > 300)) throw new Error('Invalid contact');
     if (raw.postedAt != null && !Number.isFinite(raw.postedAt)) throw new Error('Invalid posted time');

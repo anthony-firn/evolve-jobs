@@ -34,6 +34,10 @@ test('relayed listings are marked, and an unrelated company name is replaced by 
   assert.equal(forged.relayed,true);assert.equal(forged.company,'example');
   assert.equal(JSON.parse(makeEvent(same,key).content).relayed,undefined,'the mark is local and never republished');
 });
+test('relayed or imported listings cap title and company length',()=>{
+  const j=parsePublicJob({...job(),title:'T'.repeat(5000),company:'C'.repeat(5000)});
+  assert.equal(j.title.length,300);assert.equal(j.company.length,100);
+});
 test('worker discovers source jobs and exposes source failures',async()=>{
   const rows=await discover('example',async url=>{assert.match(url,/api.lever.co/);return {ok:true,json:async()=>[fixture]};});
   assert.equal(rows[0].id,job().id);

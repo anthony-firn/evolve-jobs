@@ -91,6 +91,7 @@ try {
       const current = await discover(board);
       jobs.push(...current.filter(j=>requested.some(r=>r.id===j.id)));
     }
+    console.error('Relays can infer your search from the listings you publish, and link them by this key and time. They also see your IP address.');
     await publish(urls.length ? urls : config.relays, jobs, Uint8Array.from(JSON.parse(readFileSync(keyFile,'utf8'))));
     console.log(`Published ${jobs.length} public listings`);
   } else throw new Error('Usage: npm run jobs -- check <job link> | discover <board...> | discover-hn [YYYY-MM] | match [config] [jobs] | rank [config] [jobs] | apply [config] [jobs] | history | relay-pull <wss://...> | relay-publish <jobs.json> [wss://...]');

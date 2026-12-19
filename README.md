@@ -118,7 +118,7 @@ npm run build
 python3 -m http.server 8080 --directory dist/site
 ```
 
-Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:` and `script-src 'self' 'wasm-unsafe-eval'`. There are no inline scripts, external fonts or cloud inference. Rules are kept in the browser's localStorage; listings are held in memory until exported. No request is made until you search, load a thread or connect to relays. The sample listing is visibly fictional. The page caches its own assets for offline use after the first load.
+`dist/site/_headers` carries the content security policy (Netlify or Cloudflare Pages format; set the same header elsewhere). `dist/site/BUILD.json` holds the SHA-256 of the extension ZIP. Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:` and `script-src 'self' 'wasm-unsafe-eval'`. There are no inline scripts, external fonts or cloud inference. Rules are kept in the browser's localStorage; listings are held in memory until exported. No request is made until you search, load a thread or connect to relays. The sample listing is visibly fictional. The page caches its own assets for offline use after the first load.
 
 ## Privacy
 
@@ -132,8 +132,6 @@ Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `c
 This part is a prototype, tested only against local fixtures. No real application was submitted during development. It is separate from checking and search, and none of the above needs it.
 
 **What it does.** A Chromium extension (not in a store; build it with `npm run build` and load `dist/extension` unpacked, or download the ZIP from the workspace; unzip it, open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and select the `extension` folder) fills the standard Lever hosted application form from a saved profile, PDF resume and exact-label answers, then stops and shows what the form will send. Fields are not filled when the extension opens the form: its panel first lists the answers it would use, and fills only when you click **Fill the form**. Once a field is filled, the employer's page (and any script on it) can read it, even before you submit; there is no way for an extension to prevent that. The extension never fills hidden, invisible, off-screen or `aria-hidden` fields, which are how pages plant honeypots and trackers. You submit it with the form's own Submit button, or skip it. An optional Node worker (`node src/cli.js apply`, needs `npx playwright install chromium`) does the same in a visible browser window. Greenhouse and Ashby listings are search-only; apply to them by hand. Hacker News listings are never applied to.
-
-![The review panel on a fictional Lever-style form: every answer and the attached resume, with Skip and Go to the Submit button. Nothing is sent until the person clicks Submit application.](docs/review-step.jpg)
 
 **What you control.**
 - You export an application plan from the workspace, import it into the extension, and enable specific employer boards. Nothing applies to a board you have not enabled.

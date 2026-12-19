@@ -111,6 +111,6 @@ $('#share').addEventListener('click',async()=>{
     if(!current.length)throw new Error('No matching listings remain at the employer.');
     publicSigningKey ||= generateSecretKey();
     await publish(urls,current,publicSigningKey);
-    message(`Shared ${current.length} public employer listings. Your profile and search rules were not published.`);
+    message(`Shared ${current.length} public employer listings. Your profile and search rules were not published, but a relay can infer them from which listings matched.`);
   }catch(error){message(error.message);}finally{$('#share').disabled=false;}
 });

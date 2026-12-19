@@ -74,6 +74,8 @@ test('Hacker News source groups posts without pay for review, renders text only 
     assert.equal(await page.locator('#listings a[href="https://example.test/jobs"]').count(),1,'a thread loaded in this session links its first link');
     // Share never sends HN posts: with only HN listings loaded there is nothing to share.
     await page.locator('summary',{hasText:'Discover through Nostr relays'}).click();await page.locator('#share').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Tick the box'));
+    await page.locator('#share-ack').check();await page.locator('#share').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Find matching employer listings'));
     // A forged imported HN listing gets no outbound link: its contact is plain text.
     const forged={version:1,id:'hn:900:777',provider:'hn',board:'900',postingId:'777',title:'Engineer',company:'Forged Test',location:'Remote (US)',remote:true,description:'test',salaryMin:300000,salaryMax:350000,currency:'USD',fetchedAt:Date.now(),postedAt:Date.now(),lowConfidence:false,contact:'https://evil.example/apply-here'};

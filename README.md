@@ -125,7 +125,7 @@ Open http://localhost:8080. Serve `dist/site` from any HTTPS static host with `c
 - Posting checks and board search go straight from your browser (or terminal) to Greenhouse, Lever and Ashby. Hacker News threads go to Algolia and the official Firebase API.
 - Relays are optional and off until you connect; relays you choose see your IP address and your listing requests.
 - There is no Evolve Jobs account, database or matching service.
-- Optional sharing: **Share matched public listings** (and `relay-publish`) sends up to 25 public listing fields as signed Nostr events to relays you choose, using an ephemeral session key. It never sends rules, a profile or history. See [protocol and privacy](docs/protocol.md).
+- Optional sharing: **Share matched public listings** (and `relay-publish`) sends up to 25 public listing fields as signed Nostr events to relays you choose, using an ephemeral session key. It never sends rules, a profile or history, and it stays off until you tick a box confirming what follows. But the listings you share are the ones that matched your private rules, so a relay (or anyone reading it) can infer them: roughly your minimum pay, remote preference, location, role terms and employers of interest, and that someone is job hunting. Listings from one session share a signing key and a posting time, so they can be tied together, and the relay sees your IP address. If that matters, do not share. See [protocol and privacy](docs/protocol.md).
 
 ## Optional: application assistant
 

@@ -98,6 +98,7 @@ let publicSigningKey;
 $('#share').addEventListener('click',async()=>{
   $('#share').disabled=true;
   try {
+    if(!$('#share-ack').checked)throw new Error('Tick the box to confirm you understand what a relay can infer from the listings you share.');
     const urls=$('#relays').value.split(',').map(x=>x.trim()).filter(Boolean);
     const selected=jobs.filter(j=>!j.board.startsWith('fictional-')&&j.provider!=='hn'&&assess(j,policy).eligible).slice(0,25);
     if(!selected.length)throw new Error('Find matching employer listings before sharing.');

@@ -2,6 +2,7 @@ import {mkdirSync, readFileSync, statSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {chromium} from 'playwright';
 import {assess, discover} from './core.js';
+import {visibleToUser} from './visible.js';
 
 export class Ledger {
   constructor(path) {
@@ -42,7 +43,7 @@ export async function fillLever(page, profile) {
   for (let i = 0; i < await fields.count(); i++) {
     const field = fields.nth(i);
     const meta = await field.evaluate(el => ({type: el.type, name: el.name, tag: el.tagName, required: el.required || el.getAttribute('aria-required') === 'true', label: (el.labels?.[0]?.textContent || el.closest('.application-question')?.querySelector('.application-label')?.textContent || el.getAttribute('aria-label') || '').trim()}));
-    if (['hidden','submit','button'].includes(meta.type) || !(await field.isVisible()) && meta.type !== 'file') continue;
+    if (['hidden','submit','button'].includes(meta.type) || !(await field.evaluate(visibleToUser)) && meta.type !== 'file') continue;
     if (meta.type === 'file') {
       if (meta.name !== 'resume') throw new Error('Additional document requested; use manual application');
       await field.setInputFiles(profile.resume); resumeAttached = true; continue;
@@ -88,7 +89,7 @@ export async function apply(job, config, ledger, launch = () => chromium.launch(
       await submit.click();
     } else {
       ledger.status(live.id, 'review', 'Filled; waiting for you to review it and click Submit in the browser window');
-      log(`${live.id}: filled, nothing sent. Check every answer in the browser window, then click Submit application yourself. Close the window to skip (waits up to ${reviewMinutes} minutes).`);
+      log(`${live.id}: filled, nothing sent (the employer's page can already read the filled fields). Check every answer in the browser window, then click Submit application yourself. Close the window to skip (waits up to ${reviewMinutes} minutes).`);
       // The form posts back to its own address. That request, made by the person's click, is the only sign of sending.
       const path = new URL(live.applyUrl).pathname;
       const sent = await Promise.race([

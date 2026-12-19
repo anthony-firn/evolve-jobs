@@ -62,7 +62,7 @@ async function handle(message,sender){
     if(!state.running)throw new Error('Queue stopped');
     mark(entry,'filling');await chrome.storage.local.set({state});return {profile:data.settings.profile,autoSubmit:autoSubmit(data.settings)};
   }
-  if(message.type==='review'){if(entry.status!=='filling'||autoSubmit(data.settings))throw new Error('Unexpected application state');mark(entry,'review','Filled; waiting for you to review it and click Submit');await chrome.storage.local.set({state});return {ok:true};}
+  if(message.type==='review'){if(entry.status!=='filling'||autoSubmit(data.settings))throw new Error('Unexpected application state');mark(entry,'review','Waiting for you: review the answers, fill the form, then click Submit');await chrome.storage.local.set({state});return {ok:true};}
   if(message.type==='skip'){
     if(entry.status!=='review')throw new Error('Only an application waiting for review can be skipped');
     mark(entry,'skipped','You skipped it; nothing was sent');state.active=null;await chrome.storage.local.set({state});

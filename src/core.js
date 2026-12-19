@@ -240,6 +240,7 @@ export function parsePublicJob(raw) {
   if (raw.payField !== undefined) clean.payField = raw.payField === true;
   if (raw.payTiers !== undefined) clean.payTiers = (Array.isArray(raw.payTiers) ? raw.payTiers : []).slice(0, 12).filter(t => t && Number.isFinite(t.min) && t.min > 0 && (t.max == null || Number.isFinite(t.max)) && /^[A-Z]{3}$/.test(t.currency || '') && ['base', 'ote'].includes(t.kind))
     .map(t => ({label: String(t.label ?? '').slice(0, 400), min: t.min, max: t.max ?? null, currency: t.currency, kind: t.kind, source: t.source === 'description' ? 'description' : 'api'}));
+  if (raw.relayed === true) clean.relayed = true; // kept through export and import; never republished (publicJob drops it)
   [clean.url, clean.applyUrl] = PAGES[raw.provider](raw.board, raw.postingId);
   return clean;
 }

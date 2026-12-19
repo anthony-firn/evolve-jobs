@@ -17,11 +17,8 @@ export function readEvent(raw) {
   if (job.provider === 'hn') throw new Error('Hacker News posts are not accepted from relays'); // this client never publishes them, so a relay copy is forged
   if (!event.tags.some(x => x[0] === 'd' && x[1] === job.id)) throw new Error('Wrong event identity');
   // A relay peer can write any date, so a relayed copy carries none; the application client refreshes it from the employer.
-  // The company name is the publisher's claim. It stays only if it agrees with the board the apply link is built from;
-  // otherwise the board name is shown. Either way the copy is marked relayed, so it reads as unverified until refreshed.
-  const slug = x => x.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const agrees = slug(job.board) && (slug(job.company).includes(slug(job.board)) || slug(job.board).includes(slug(job.company)) && slug(job.company).length >= 3);
-  return {...job, company: agrees ? job.company : job.board, relayed: true, listedAt: null, listedField: null, updatedAt: null, updatedField: null};
+  // The company name is the publisher's claim, so the copy is marked relayed and the app shows its board next to the name.
+  return {...job, relayed: true, listedAt: null, listedField: null, updatedAt: null, updatedField: null};
 }
 export async function receive(urls) {
   relayURLs(urls);

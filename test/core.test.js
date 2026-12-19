@@ -26,13 +26,13 @@ test('signed listing protocol rejects tampering and strips private data',()=>{
   assert.equal(event.content.includes('secret'),false);
   assert.throws(()=>readEvent({...event,content:event.content+' '}));
 });
-test('relayed listings are marked, and an unrelated company name is replaced by the board',()=>{
+test('relayed listings are marked relayed, keep the claimed company for display next to the board, and keep the mark through export and import',()=>{
   const key=generateSecretKey();
-  const same=readEvent(makeEvent({...job(),company:'Example Inc'},key));
-  assert.equal(same.relayed,true);assert.equal(same.company,'Example Inc');
   const forged=readEvent(makeEvent({...job(),company:'Google'},key));
-  assert.equal(forged.relayed,true);assert.equal(forged.company,'example');
-  assert.equal(JSON.parse(makeEvent(same,key).content).relayed,undefined,'the mark is local and never republished');
+  assert.equal(forged.relayed,true);assert.equal(forged.board,'example');assert.equal(forged.company,'Google');
+  assert.equal(parsePublicJob(JSON.parse(JSON.stringify(forged))).relayed,true,'survives export and import');
+  assert.equal(JSON.parse(makeEvent(forged,key).content).relayed,undefined,'the mark is local and never republished');
+  assert.equal(job().relayed,undefined);
 });
 test('relayed or imported listings cap title and company length',()=>{
   const j=parsePublicJob({...job(),title:'T'.repeat(5000),company:'C'.repeat(5000)});

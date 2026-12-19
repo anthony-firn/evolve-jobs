@@ -6,6 +6,16 @@ import {generateSecretKey} from 'nostr-tools';
 import {publish, receive} from '../src/network.js';
 const $ = s => document.querySelector(s);
 const form = $('#rules');
+// Restore the saved rules and stop the form navigating before the matcher download (an await) finishes; otherwise a slow
+// download leaves the defaults showing, and a quick edit or reload loses what the person saved.
+form.addEventListener('submit', event=>event.preventDefault());
+try {
+  const saved = JSON.parse(localStorage.getItem('evolve-jobs-rules'));
+  if (saved) for (const [key,value] of Object.entries(saved)) {
+    const field = form.elements.namedItem(key);
+    if (field) {if (field.type === 'checkbox') field.checked = value === true; else field.value = Array.isArray(value) ? value.join(', ') : value;}
+  }
+} catch {message('Saved rules unavailable; using the defaults.');}
 try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}
 let jobs = [], policy;
@@ -18,13 +28,6 @@ function readRules() {
   for (const key of ['titleTerms','requiredTerms','excludedTerms','locations']) p[key] = data.get(key).split(',').map(x=>x.trim()).filter(Boolean);
   return p;
 }
-try {
-  const saved = JSON.parse(localStorage.getItem('evolve-jobs-rules'));
-  if (saved) for (const [key,value] of Object.entries(saved)) {
-    const field = form.elements.namedItem(key);
-    if (field) {if (field.type === 'checkbox') field.checked = value === true; else field.value = Array.isArray(value) ? value.join(', ') : value;}
-  }
-} catch {message('Saved rules unavailable; using the defaults.');}
 policy = readRules();
 function node(tag, text, className) {const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
 const group=({result})=>result.eligible?0:result.review?1:2;

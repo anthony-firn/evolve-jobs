@@ -123,3 +123,22 @@ test('Check a posting works under the real CSP with mocked employer responses, s
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+test('saved rules are in the form as soon as the page loads, even while the matcher is still downloading',async()=>{
+  const server=await serve();
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await (await browser.newContext({serviceWorkers:'block'})).newPage(); // the service worker would answer the matcher request from its cache
+    const url=`http://127.0.0.1:${server.address().port}/`;
+    await page.goto(url);
+    await page.locator('[name=minAnnual]').fill('200000');await page.locator('#rules button').click();
+    // A slow matcher download used to leave the defaults in the form (and no submit handler) until it finished.
+    await page.route('**/matcher.wasm',async route=>{await new Promise(r=>setTimeout(r,1500));await route.continue();});
+    await page.reload();
+    assert.equal(await page.locator('[name=minAnnual]').inputValue(),'200000');
+    // Pressing the button before the matcher is ready must not navigate the page away.
+    await page.locator('#rules button').click();
+    assert.equal(page.url(),url);
+    await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('listings'));
+    assert.equal(await page.locator('[name=minAnnual]').inputValue(),'200000');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

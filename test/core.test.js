@@ -26,6 +26,14 @@ test('signed listing protocol rejects tampering and strips private data',()=>{
   assert.equal(event.content.includes('secret'),false);
   assert.throws(()=>readEvent({...event,content:event.content+' '}));
 });
+test('relayed listings are marked, and an unrelated company name is replaced by the board',()=>{
+  const key=generateSecretKey();
+  const same=readEvent(makeEvent({...job(),company:'Example Inc'},key));
+  assert.equal(same.relayed,true);assert.equal(same.company,'Example Inc');
+  const forged=readEvent(makeEvent({...job(),company:'Google'},key));
+  assert.equal(forged.relayed,true);assert.equal(forged.company,'example');
+  assert.equal(JSON.parse(makeEvent(same,key).content).relayed,undefined,'the mark is local and never republished');
+});
 test('worker discovers source jobs and exposes source failures',async()=>{
   const rows=await discover('example',async url=>{assert.match(url,/api.lever.co/);return {ok:true,json:async()=>[fixture]};});
   assert.equal(rows[0].id,job().id);

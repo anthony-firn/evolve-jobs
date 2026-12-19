@@ -18,6 +18,11 @@ test('standard form fills truthful local fields; unknown questions and consent s
     await fillLever(page,{...profile,answers:{'Work authorization':'Test answer'}});
     await page.setContent(basic+'<label><input type="checkbox" required>Consent</label>');
     await assert.rejects(()=>fillLever(page,profile),/Consent/);
+    // A custom-styled choice control (real input invisible under a styled label) still stops the attempt.
+    for(const control of ['<label>Yes<input type="radio" name="auth" style="opacity:0;position:absolute"></label>','<label>Agree<input type="checkbox" style="position:absolute;left:-9999px"></label>','<label>Auth<span class="x"><input type="radio" name="auth" style="width:0;height:0;padding:0;margin:0;border:0"></span></label>','<select name="country" style="display:none"><option>US</option></select>']){
+      await page.setContent(basic+control);
+      await assert.rejects(()=>fillLever(page,profile),/Consent|choice/);
+    }
     await page.setContent(basic+'<div data-sitekey="test"></div>');
     await assert.rejects(()=>fillLever(page,profile),/CAPTCHA/);
   }finally{await browser.close();}

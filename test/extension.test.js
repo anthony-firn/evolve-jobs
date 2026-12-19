@@ -131,6 +131,20 @@ test('review by default: fills the form, shows what it will send and waits; only
     assert.equal(state.active,null);
   }finally{await close();}
 });
+test('a styled choice control stops the attempt instead of being skipped',{timeout:45000},async()=>{
+  const {context,worker,panel,state:read,close}=await launch();
+  try{
+    await context.route('https://api.lever.co/**',route=>route.fulfill({json:[post]}));
+    await context.route('https://jobs.lever.co/**',route=>route.fulfill({contentType:'text/html',body:'<form><label>Name<input name="name" required></label><label>Email<input type="email" name="email" required></label><label>Resume<input type="file" name="resume" required></label><label class="styled">Authorized to work in the US? Yes<input type="radio" name="auth" style="opacity:0;position:absolute"></label><button type="submit">Submit application</button></form><script>window.submits=0;document.forms[0].onsubmit=e=>{e.preventDefault();window.submits++}</script>'}));
+    const settings={truthful:true,autoSubmit:true,employers:['fixture'],maxPerDay:3,plan:{version:1,policy,jobs:[normalize('fixture',post)]},profile:{...profile,answers:{}}};
+    await worker.evaluate(async settings=>chrome.storage.local.set({settings}),settings);
+    await panel.locator('#start').click();
+    await panel.waitForFunction(()=>document.querySelector('#history').textContent.includes('needs-review'),null,{timeout:20000});
+    const state=await read();
+    assert.match(state.history[0].note,/Consent or choice/);
+    for(const page of context.pages())if(page.url().includes('/fixture/'))assert.equal(await page.evaluate(()=>window.submits),0);
+  }finally{await close();}
+});
 test('panel saves the submit setting off unless it is ticked',{timeout:30000},async()=>{
   const {panel,worker,close}=await launch();
   try{

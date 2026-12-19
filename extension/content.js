@@ -22,12 +22,14 @@ const CONFIRMED=/application (has been )?(successfully )?(submitted|received)|th
     // soon as it is filled, so in review mode nothing is filled until the person has seen the answers and agreed.
     const items=[];
     for(const el of document.querySelectorAll('input,textarea,select')){
-      if(['hidden','submit','button'].includes(el.type)||!visibleToUser(el)&&el.type!=='file')continue;
+      if(['hidden','submit','button'].includes(el.type))continue;
+      // Choice controls stop the attempt even when the input itself is invisible (a styled widget): nothing is filled into them.
+      if(['checkbox','radio'].includes(el.type)||el.tagName==='SELECT'&&!visibleToUser(el))throw new Error('Consent or choice question needs manual review');
+      if(!visibleToUser(el)&&el.type!=='file')continue;
       if(el.type==='file'){
         if(el.name!=='resume')throw new Error('Additional document requested');
         items.push({el,file:true,planned:`${profile.resume.name} (will be attached)`});continue;
       }
-      if(['checkbox','radio'].includes(el.type))throw new Error('Consent or choice question needs manual review');
       const label=(el.labels?.[0]?.textContent||el.closest('.application-question')?.querySelector('.application-label')?.textContent||el.getAttribute('aria-label')||'').trim();
       const base={name:profile.name,email:profile.email,phone:profile.phone,org:profile.currentCompany};
       const answer=Object.hasOwn(base,el.name)?base[el.name]:profile.answers[label];

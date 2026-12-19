@@ -43,12 +43,14 @@ export async function fillLever(page, profile) {
   for (let i = 0; i < await fields.count(); i++) {
     const field = fields.nth(i);
     const meta = await field.evaluate(el => ({type: el.type, name: el.name, tag: el.tagName, required: el.required || el.getAttribute('aria-required') === 'true', label: (el.labels?.[0]?.textContent || el.closest('.application-question')?.querySelector('.application-label')?.textContent || el.getAttribute('aria-label') || '').trim()}));
-    if (['hidden','submit','button'].includes(meta.type) || !(await field.evaluate(visibleToUser)) && meta.type !== 'file') continue;
+    if (['hidden','submit','button'].includes(meta.type)) continue;
+    // Choice controls stop the attempt even when the input itself is invisible (a styled widget): nothing is filled into them.
+    if (['checkbox','radio'].includes(meta.type) || meta.tag === 'SELECT' && !(await field.evaluate(visibleToUser))) throw new Error('Consent or choice question requires manual application');
+    if (!(await field.evaluate(visibleToUser)) && meta.type !== 'file') continue;
     if (meta.type === 'file') {
       if (meta.name !== 'resume') throw new Error('Additional document requested; use manual application');
       await field.setInputFiles(profile.resume); resumeAttached = true; continue;
     }
-    if (['checkbox','radio'].includes(meta.type)) throw new Error('Consent or choice question requires manual application');
     const base = {name: profile.name, email: profile.email, phone: profile.phone, org: profile.currentCompany};
     const answer = Object.hasOwn(base, meta.name) ? base[meta.name] : profile.answers?.[meta.label];
     if (answer === undefined || answer === '') throw new Error(`Unanswered field: ${meta.label || meta.name || 'unknown'}`);

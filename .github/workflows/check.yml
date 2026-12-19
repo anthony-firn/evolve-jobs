@@ -11,10 +11,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      - name: Install the Rust toolchain pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm test

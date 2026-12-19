@@ -111,12 +111,12 @@ Every number is a value judgment. Change them to match yours.
 
 ## Run it yourself
 
-The browser app is a static site with a Rust/WASM matching engine. It needs Node.js 22.13+, Rust with the WASM target, and Python 3:
+The browser app is a static site with a Rust/WASM matching engine. It needs Node.js 22.13+, rustup (it installs the Rust version and WASM target named in `rust-toolchain.toml`), and Python 3:
 
 ```sh
 git clone https://github.com/anthony-firn/evolve-jobs.git
 cd evolve-jobs
-rustup target add wasm32-unknown-unknown
+rustup toolchain install
 npm ci
 npm run build
 python3 -m http.server 8080 --directory dist/site
@@ -153,7 +153,7 @@ Employers may not welcome automated applications, and their terms may restrict t
 ## Development
 
 ```sh
-rustup target add wasm32-unknown-unknown
+rustup toolchain install
 npm ci
 npx playwright install chromium
 npm test

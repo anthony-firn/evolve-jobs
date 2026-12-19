@@ -2,6 +2,8 @@
 
 **Is this job posting still real?** Give it a Greenhouse, Lever or Ashby link. It asks the employer's own public job-board API whether the posting is still listed, when it was published, whether it has been open 90+ days, how many other openings at that company share its title, and whether the pay is a plain annual base range.
 
+[![Check](https://github.com/anthony-firn/evolve-jobs/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/anthony-firn/evolve-jobs/actions/workflows/check.yml?query=branch%3Amain)
+
 - In the browser: **Check a posting** at [evolvetech.dev/play/evolve-jobs](https://www.evolvetech.dev/play/evolve-jobs/). No account, and none of your searches go through a server of ours.
 - From a clone: `node src/cli.js check <job link>` (exit code 2 if the posting is not listed).
 

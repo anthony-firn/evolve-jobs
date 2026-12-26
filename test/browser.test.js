@@ -317,4 +317,13 @@ describe('first visit on a phone or by keyboard',()=>{
     });
     assert.equal(stored,150000);
   }));
+  test('with browser storage blocked the line under Save keeps saying so, on every later save',withPage(DESKTOP,async page=>{
+    const SESSION='Rules applied for this session; browser storage is unavailable.',line=()=>page.locator('#rules-status').textContent().then(t=>t.trim());
+    await page.addInitScript(()=>{Storage.prototype.setItem=()=>{throw new DOMException('blocked','QuotaExceededError');};});
+    await page.reload();await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('rule matches'));
+    await page.locator('[name=minAnnual]').fill('140000');
+    await page.waitForFunction(t=>document.querySelector('#rules-status').textContent.trim()===t,SESSION,{timeout:5000}); // the pause after typing
+    await page.keyboard.press('Tab');await page.waitForTimeout(200);assert.equal(await line(),SESSION,'after leaving the field');
+    await page.locator('#rules button[type=submit]').click();await page.waitForTimeout(200);assert.equal(await line(),SESSION,'after Save');
+  }));
 });

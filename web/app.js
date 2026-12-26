@@ -21,8 +21,9 @@ try {
 // survives a closed tab; the unchanged-rules check keeps further pauses from redrawing the list. Rules that would not work are not saved; the line under Save says what to check.
 // applied: the rules last applied and stored, as JSON. Unchanged rules are not applied again: redrawing the list when a
 // field loses focus would swallow the click (on a listing link, say) that took the focus away.
-let saveTimer = 0, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
-const SAVED = 'Search rules saved in this browser.';
+// stored: whether the last attempt to store them worked, so unchanged rules repeat the right words.
+let saveTimer = 0, stored = true, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
+const SAVED = 'Search rules saved in this browser.', SESSION = 'Rules applied for this session; browser storage is unavailable.';
 // how: 'typing' (the pause after typing), 'leave' (a field lost focus), 'save' (the button) or 'hide' (the page is left).
 function saveRules(how) {
   clearTimeout(saveTimer); saveTimer = 0;
@@ -32,10 +33,10 @@ function saveRules(how) {
   if (!p.remoteOnly && !p.locations.length) return status('Not saved yet. Tick Remote roles only or fill in a location.');
   try {validatePolicy(p);} catch(error) {return status(`Not saved yet. ${error.message}.`);}
   const json = JSON.stringify(p);
-  if (json === applied) return status(SAVED);
+  if (json === applied) return status(stored ? SAVED : SESSION);
   policy = p; applied = json; if (ready) render();
-  try {localStorage.setItem('evolve-jobs-rules', json); status(SAVED);}
-  catch {status('Rules applied for this session; browser storage is unavailable.');}
+  try {localStorage.setItem('evolve-jobs-rules', json); stored = true; status(SAVED);}
+  catch {stored = false; status(SESSION);}
 }
 // Said next to the control the person used (the page's status line is far from it on a phone). The same words again
 // toggle a trailing no-break space, so screen readers announce them while nothing on the page moves: clearing the line

@@ -59,6 +59,7 @@ function render() {
   try {rows=jobs.map(job=>({job,result:assess(job,policy)})).sort((a,b)=>group(a)-group(b));}
   catch(error) {message(error.message);return;}
   $('#count').textContent = `${rows.filter(x=>x.result.eligible).length} rule matches / ${rows.filter(x=>x.result.review).length} needs review / ${jobs.length} listings`;
+  if (!jobs.length) {const p=node('p','No listings yet. Start with '),a=node('a','the fictional example or a file of listings');a.href='#start';p.append(a,' at the top of the page, or search employer boards above.');root.append(p);}
   let shown=-1;
   for (const {job,result} of rows) {
     if (group({result})===1&&shown!==1) root.append(node('h3',`${REVIEW_GROUP[0].toUpperCase()+REVIEW_GROUP.slice(1)}: these listings pass your other rules, but no annual pay was posted or it could not be read. Read each post.`,'review'));

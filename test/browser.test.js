@@ -238,4 +238,12 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.equal(note.text,'Needs a computer with Chrome or another Chromium browser. It does not work on a phone.');
     assert.ok(note.before,'the note comes before the link');
   }));
+  test('an empty list points to the example and to importing a file',withPage(PHONE,async page=>{
+    assert.equal(await page.locator('#listings > p').textContent(),'No listings yet. Start with the fictional example or a file of listings at the top of the page, or search employer boards above.');
+    await page.locator('#listings a[href="#start"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'start');
+    assert.ok(await inView(page.locator('#import'))&&await inView(page.locator('#example')),'both are on screen after following it');
+    await page.locator('#example').click();await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1);
+    assert.equal(await page.locator('#listings > p').count(),0,'gone once there are listings');
+  }));
 });

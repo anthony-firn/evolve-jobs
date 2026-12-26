@@ -30,13 +30,15 @@ function saveRules() {
   try {localStorage.setItem('evolve-jobs-rules', JSON.stringify(p)); rulesStatus('Search rules saved in this browser.');}
   catch {rulesStatus('Rules applied for this session; browser storage is unavailable.');}
 }
-// Said next to the Save button, where the person is: the page's status line is far below it on a phone. Cleared first,
-// so pressing Save again still shows (and screen readers announce) a change.
-function rulesStatus(text) {const el=$('#rules-status');el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
+// Said next to the control the person used (the page's status line is far from it on a phone). Cleared first, so doing
+// the same thing again still shows (and screen readers announce) a change.
+function say(el, text) {el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
+function rulesStatus(text) {say($('#rules-status'), text);}
 form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 500);});
 form.addEventListener('change', saveRules);
 form.addEventListener('submit', event=>{event.preventDefault(); saveRules();});
 addEventListener('pagehide', ()=>{if (saveTimer) saveRules();});
+$('a[download]').addEventListener('click', ()=>say($('#download-status'), "Download started. Look for evolve-jobs-extension.zip in your browser's downloads."));
 try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}
 const live = new WeakSet(); // HN posts loaded from Hacker News in this session; imported or relayed copies are not trusted for links

@@ -253,4 +253,12 @@ describe('first visit on a phone or by keyboard',()=>{
     const box=await field.boundingBox(),under=await page.locator('#locations-hint').boundingBox();
     assert.ok(under.y>=box.y+box.height&&under.y-(box.y+box.height)<16,'right under the field');
   }));
+  test('downloading the extension says on screen that the download started',withPage(PHONE,async page=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('a[download]').click()]);
+    assert.equal(download.suggestedFilename(),'evolve-jobs-extension.zip');
+    await page.waitForFunction(()=>document.querySelector('#download-status')?.textContent,null,{timeout:3000});
+    assert.equal(await page.locator('#download-status').textContent(),"Download started. Look for evolve-jobs-extension.zip in your browser's downloads.");
+    assert.equal(await page.locator('#download-status').getAttribute('role'),'status');
+    assert.ok(await inView(page.locator('#download-status')),'on screen next to the link');
+  }));
 });

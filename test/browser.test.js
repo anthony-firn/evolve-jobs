@@ -302,4 +302,11 @@ describe('first visit on a phone or by keyboard',()=>{
     await page.locator('#rules button[type=submit]').click();await page.waitForTimeout(400); // leaves the field (change), then submits
     assert.deepEqual((await said()).map(t=>t.trim()),[SAVED],'leaving the field and pressing Save in one click is announced once');
   }));
+  test('a pause under a second while typing saves nothing; a pause over a second saves what is typed so far',withPage(DESKTOP,async page=>{
+    const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('evolve-jobs-rules'))?.minAnnual??null);
+    await page.locator('[name=minAnnual]').fill('13');await page.waitForTimeout(700);
+    assert.equal(await stored(),null,'nothing saved 0.7 s after the last key');
+    await page.waitForTimeout(700);
+    assert.equal(await stored(),13,'saved after a longer pause');
+  }));
 });

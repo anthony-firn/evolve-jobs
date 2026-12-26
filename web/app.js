@@ -16,8 +16,9 @@ try {
     if (field) {if (field.type === 'checkbox') field.checked = value === true; else field.value = Array.isArray(value) ? value.join(', ') : value;}
   }
 } catch {message('Saved rules unavailable; using the defaults.');}
-// Rule edits are saved as they are made: shortly after typing stops, at once when a field is left or Save is pressed, and
-// before the page is left. Rules that would not work are not saved; the line under Save says what to check.
+// Rule edits are saved as they are made: a second after typing stops, at once when a field is left or Save is pressed,
+// and before the page is left. A value typed so far is saved after that pause too (the next key replaces it), so an edit
+// survives a closed tab; the unchanged-rules check keeps further pauses from redrawing the list. Rules that would not work are not saved; the line under Save says what to check.
 // applied: the rules last applied and stored, as JSON. Unchanged rules are not applied again: redrawing the list when a
 // field loses focus would swallow the click (on a listing link, say) that took the focus away.
 let saveTimer = 0, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
@@ -48,7 +49,7 @@ function rulesStatus(text, announce) {
   if (announce && !(said.text === text && now - said.at < 1000)) {said = {text, at: now}; say(el, text);}
   else if (said.text !== text) {said = {...said, text}; el.textContent = text;}
 }
-form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 500, 'typing');});
+form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 1000, 'typing');});
 form.addEventListener('change', ()=>saveRules('leave'));
 form.addEventListener('submit', event=>{event.preventDefault(); saveRules('save');});
 addEventListener('pagehide', ()=>{if (saveTimer) saveRules('hide');});

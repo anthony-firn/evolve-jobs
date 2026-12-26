@@ -309,4 +309,12 @@ describe('first visit on a phone or by keyboard',()=>{
     await page.waitForTimeout(700);
     assert.equal(await stored(),13,'saved after a longer pause');
   }));
+  test('a rule edit still waiting to be saved is saved when the page is hidden (another tab, or the phone home screen)',withPage(DESKTOP,async page=>{
+    await page.locator('[name=minAnnual]').fill('150000');
+    const stored=await page.evaluate(()=>{
+      Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));
+      return JSON.parse(localStorage.getItem('evolve-jobs-rules'))?.minAnnual??null;
+    });
+    assert.equal(stored,150000);
+  }));
 });

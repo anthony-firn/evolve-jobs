@@ -17,7 +17,7 @@ try {
   }
 } catch {message('Saved rules unavailable; using the defaults.');}
 // Rule edits are saved as they are made: a second after typing stops, at once when a field is left or Save is pressed,
-// and before the page is left. A value typed so far is saved after that pause too (the next key replaces it), so an edit
+// and when the page is hidden or left. A value typed so far is saved after that pause too (the next key replaces it), so an edit
 // survives a closed tab; the unchanged-rules check keeps further pauses from redrawing the list. Rules that would not work are not saved; the line under Save says what to check.
 // applied: the rules last applied and stored, as JSON. Unchanged rules are not applied again: redrawing the list when a
 // field loses focus would swallow the click (on a listing link, say) that took the focus away.
@@ -52,7 +52,10 @@ function rulesStatus(text, announce) {
 form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 1000, 'typing');});
 form.addEventListener('change', ()=>saveRules('leave'));
 form.addEventListener('submit', event=>{event.preventDefault(); saveRules('save');});
-addEventListener('pagehide', ()=>{if (saveTimer) saveRules('hide');});
+// A phone may close a hidden tab without a pagehide, so a pending edit is saved as soon as the page is hidden too.
+const flush = ()=>{if (saveTimer) saveRules('hide');};
+addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', ()=>{if (document.visibilityState === 'hidden') flush();});
 // Chrome steps a focused number field when the mouse wheel turns over it, so scrolling the page past the pay floor would
 // quietly save 129999 for 130000. Leaving the field first (which saves it) lets the wheel scroll the page instead.
 for (const el of form.querySelectorAll('input[type=number]')) el.addEventListener('wheel', ()=>{if (document.activeElement === el) el.blur();}, {passive: true});

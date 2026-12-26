@@ -220,4 +220,16 @@ describe('first visit on a phone or by keyboard',()=>{
       assert.equal(await page.evaluate(()=>document.activeElement.id),'listings');
     })();
   });
+  test('the first Tab stop is a skip link to the listings, and the example and the file import are a few Tabs from the top',withPage(DESKTOP,async page=>{
+    const skip=page.locator('a.skip');assert.equal(await skip.count(),1,'there is a skip link');
+    assert.equal(await inView(skip),false,'hidden until it has focus');
+    await page.keyboard.press('Tab');
+    assert.deepEqual(await page.evaluate(()=>[document.activeElement.textContent,document.activeElement.getAttribute('href')]),['Skip to listings','#listings']);
+    assert.ok(await inView(skip),'shown once it has focus');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'listings');
+    await page.goto(url);await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('rule matches'));
+    const tabs={};for(let i=1;i<=8;i++){await page.keyboard.press('Tab');tabs[await page.evaluate(()=>document.activeElement.id)]??=i;}
+    assert.ok(tabs.import<=5&&tabs.example<=6,JSON.stringify(tabs));
+  }));
 });

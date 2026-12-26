@@ -336,4 +336,15 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.match(popup.url(),/jobs\.lever\.co\/bluefin-widgets\/fe-101/);
     await page.waitForFunction(()=>document.querySelector('#listings .job')?.textContent.includes('Excluded terms present'),null,{timeout:3000});
   }));
+  test('a half-finished rule edit made while the matcher downloads is applied once it is typed back, and the line is read whole',withPage(DESKTOP,async page=>{
+    const pay=page.locator('[name=minAnnual]');await pay.fill('120000');await page.locator('#rules button[type=submit]').click();
+    await page.route('**/matcher.wasm',async route=>{await new Promise(r=>setTimeout(r,2000));await route.continue();});
+    await page.reload();await pay.fill(''); // while the matcher is still downloading
+    await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('rule matches'),null,{timeout:8000});
+    await pay.fill('120000');
+    await page.waitForFunction(t=>document.querySelector('#rules-status').textContent.trim()===t,'Search rules saved in this browser.',{timeout:5000});
+    await page.locator('#example').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1,null,{timeout:3000});
+    assert.equal(await page.locator('#rules-status').getAttribute('aria-atomic'),'true');
+  }));
 });

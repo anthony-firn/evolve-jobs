@@ -17,12 +17,13 @@ try {
   }
 } catch {message('Saved rules unavailable; using the defaults.');}
 // Rule edits are saved as they are made: a second after typing stops, at once when a field is left or Save is pressed,
-// and when the page is hidden or left. A value typed so far is saved after that pause too (the next key replaces it), so an edit
-// survives a closed tab; the unchanged-rules check keeps further pauses from redrawing the list. Rules that would not work are not saved; the line under Save says what to check.
-// applied: the rules last applied and stored, as JSON. Unchanged rules are not applied again: redrawing the list when a
-// field loses focus would swallow the click (on a listing link, say) that took the focus away.
-// stored: whether the last attempt to store them worked, so unchanged rules repeat the right words.
-let saveTimer = 0, stored = true, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
+// and when the page is hidden or left. A value typed so far is saved after that pause too (the next key replaces it), so
+// an edit survives a closed tab; the unchanged-rules check keeps further pauses from redrawing the list. Rules that would
+// not work are not saved; the line under Save says what to check.
+// applied: the rules the list is drawn with, as JSON (from when the matcher has loaded); kept: the rules in storage.
+// Unchanged rules are not applied or stored again: redrawing the list when a field loses focus would swallow the click
+// (on a listing link, say) that took the focus away. stored: whether the last attempt to store worked.
+let saveTimer = 0, stored = true, applied = null, kept = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
 const SAVED = 'Search rules saved in this browser.', SESSION = 'Rules applied for this session; browser storage is unavailable.';
 // how: 'typing' (the pause after typing), 'leave' (a field lost focus), 'save' (the button) or 'hide' (the page is left).
 function saveRules(how) {
@@ -34,10 +35,9 @@ function saveRules(how) {
   if (!p.remoteOnly && !p.locations.length) return status('Not saved yet. Tick Remote roles only or fill in a location.');
   try {validatePolicy(p);} catch(error) {return status(`Not saved yet. ${error.message}.`);}
   const json = JSON.stringify(p);
-  if (json === applied) return status(stored ? SAVED : SESSION);
-  policy = p; applied = json; if (ready) draw();
-  try {localStorage.setItem('evolve-jobs-rules', json); stored = true; status(SAVED);}
-  catch {stored = false; status(SESSION);}
+  if (ready && json !== applied) {policy = p; applied = json; draw();}
+  if (json !== kept) try {localStorage.setItem('evolve-jobs-rules', json); kept = json; stored = true;} catch {stored = false;}
+  status(stored ? SAVED : SESSION);
 }
 // Said next to the control the person used (the page's status line is far from it on a phone). The same words again
 // toggle a trailing no-break space, so screen readers announce them while nothing on the page moves: clearing the line
@@ -83,7 +83,7 @@ function readRules() {
   for (const key of ['titleTerms','requiredTerms','excludedTerms','locations']) p[key] = data.get(key).split(',').map(x=>x.trim()).filter(Boolean);
   return p;
 }
-policy = readRules(); ready = true;
+policy = readRules(); applied = JSON.stringify(policy); ready = true; // what the list is first drawn with, even a half-finished edit
 function node(tag, text, className) {const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
 const group=({result})=>result.eligible?0:result.review?1:2;
 function render() {

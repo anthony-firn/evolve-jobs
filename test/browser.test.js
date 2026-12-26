@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -167,4 +167,25 @@ test('a host CSP that does not allow the jobs-sw policy loses only the service w
     assert.equal(await page.evaluate(()=>navigator.serviceWorker.getRegistrations().then(r=>r.length)),0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+// What first-time visitors ran into (a phone and a keyboard-only round): one browser and server for these checks.
+describe('first visit on a phone or by keyboard',()=>{
+  const PHONE={width:390,height:844},DESKTOP={width:1280,height:800};
+  let server,browser,url;
+  before(async()=>{server=await serve();browser=await chromium.launch({headless:true});url=`http://127.0.0.1:${server.address().port}/`;});
+  after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));});
+  // A fresh page with its own storage and no service worker, once the matcher has rendered the list.
+  const withPage=(viewport,fn)=>async()=>{
+    const context=await browser.newContext({viewport,serviceWorkers:'block'}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    try{await page.goto(url);await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('rule matches'));await fn(page);assert.deepEqual(errors,[]);}
+    finally{await context.close();}
+  };
+  const inView=async locator=>{const box=await locator.boundingBox(),height=locator.page().viewportSize().height;return !!box&&box.y>=0&&box.y+box.height<=height;};
+  test('saving the search rules says so next to the button, on screen on a phone',withPage(PHONE,async page=>{
+    await page.locator('[name=minAnnual]').fill('130000');await page.locator('#rules button[type=submit]').click();
+    await page.waitForFunction(()=>/saved/.test(document.querySelector('#rules-status')?.textContent),null,{timeout:3000});
+    assert.equal(await page.locator('#rules-status').textContent(),'Search rules saved in this browser.');
+    assert.equal(await page.locator('#rules-status').getAttribute('role'),'status');
+    assert.ok(await inView(page.locator('#rules-status')),'the confirmation is on screen where Save was pressed');
+  }));
 });

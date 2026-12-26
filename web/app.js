@@ -57,7 +57,10 @@ function render() {
     root.append(card);
   }
 }
-form.addEventListener('submit', event=>{event.preventDefault();policy=readRules();render();try{localStorage.setItem('evolve-jobs-rules',JSON.stringify(policy));}catch{message('Rules applied for this session; browser storage is unavailable.');}});
+// Said next to the Save button, where the person is: the page's status line is far below it on a phone. Cleared first,
+// so pressing Save again still shows (and screen readers announce) a change.
+function rulesStatus(text) {const el=$('#rules-status');el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
+form.addEventListener('submit', event=>{event.preventDefault();policy=readRules();render();try{localStorage.setItem('evolve-jobs-rules',JSON.stringify(policy));rulesStatus('Search rules saved in this browser.');}catch{rulesStatus('Rules applied for this session; browser storage is unavailable.');}});
 $('#import').addEventListener('change',async event=>{
   try {const file=event.target.files[0];if(!file)return;if(file.size>5_000_000)throw new Error('Choose a JSON file under 5 MB');
     const data=JSON.parse(await file.text());if(!Array.isArray(data)||data.length>5000)throw new Error('Expected an array of up to 5,000 listings');

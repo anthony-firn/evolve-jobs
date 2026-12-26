@@ -6,10 +6,10 @@ import {chromium} from 'playwright';
 import path from 'node:path';
 // The policy the site is deployed with, read from the built _headers file.
 const CSP=(await readFile('dist/site/_headers','utf8')).match(/^\s*Content-Security-Policy: (.+)$/m)[1];
-const serve=async()=>{
+const serve=async(csp=CSP)=>{
   const root=path.resolve('dist/site');
   const server=createServer(async(req,res)=>{
-    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',CSP);res.end(body);}catch{res.writeHead(404).end();}
+    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',csp);res.end(body);}catch{res.writeHead(404).end();}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   return server;
@@ -144,5 +144,20 @@ test('saved rules are in the form as soon as the page loads, even while the matc
     assert.equal(page.url(),url);
     await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('listings'));
     assert.equal(await page.locator('[name=minAnnual]').inputValue(),'200000');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+test('a host CSP that does not allow the jobs-sw policy loses only the service worker',async()=>{
+  const other=CSP.replace(/trusted-types jobs-sw(?=;|$)/,"trusted-types 'none'");
+  assert.notEqual(other,CSP);
+  const server=await serve(other),browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('listings'));
+    // The share button is wired up after the service worker code, so it shows whether the module ran to the end.
+    await page.locator('summary',{hasText:'Discover through Nostr relays'}).click();await page.locator('#share').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Tick the box'));
+    assert.equal(await page.evaluate(()=>navigator.serviceWorker.getRegistrations().then(r=>r.length)),0);
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

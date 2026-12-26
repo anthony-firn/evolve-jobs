@@ -96,9 +96,12 @@ $('#discover').addEventListener('click', async()=>{
 });
 
 // Trusted Types (see _headers): the page's only script URL is its own service worker, and the one policy allows nothing else.
+// A host CSP whose trusted-types list lacks jobs-sw makes createPolicy throw; that only skips offline caching.
 const SW = './service-worker.js';
-const swURL = self.trustedTypes ? trustedTypes.createPolicy('jobs-sw', {createScriptURL: url => {if (url !== SW) throw new TypeError('Blocked script URL'); return url;}}).createScriptURL(SW) : SW;
-if ('serviceWorker' in navigator) navigator.serviceWorker.register(swURL).catch(()=>{});
+try {
+  const swURL = self.trustedTypes ? trustedTypes.createPolicy('jobs-sw', {createScriptURL: url => {if (url !== SW) throw new TypeError('Blocked script URL'); return url;}}).createScriptURL(SW) : SW;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(swURL).catch(()=>{});
+} catch {}
 
 let publicSigningKey;
 $('#share').addEventListener('click',async()=>{

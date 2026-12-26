@@ -68,7 +68,7 @@ export function regionMatchers(regions) {
   for (const r of regions) {
     const t = r.trim(), key = t.toLowerCase();
     const code = Object.keys(US_STATES).find(c => c === t || US_STATES[c].toLowerCase() === key || US_STATES[c].replace(/ State$/, '').toLowerCase() === key);
-    if (!code) {metro.push(...[t, ...(METROS[key] || [])].map(wholeWord)); continue;}
+    if (!code) {metro.push(...[t, ...(Object.hasOwn(METROS, key) ? METROS[key] : [])].map(wholeWord)); continue;}
     if (STATE_NAMES[code]) state.push(STATE_NAMES[code]);
     else state.push(wholeWord(US_STATES[code]));
     if (code !== 'LA') state.push(wholeWord(code)); // a user's "LA" means Louisiana here; for Los Angeles list "Los Angeles"

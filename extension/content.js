@@ -32,7 +32,8 @@ const CONFIRMED=/application (has been )?(successfully )?(submitted|received)|th
       }
       const label=(el.labels?.[0]?.textContent||el.closest('.application-question')?.querySelector('.application-label')?.textContent||el.getAttribute('aria-label')||'').trim();
       const base={name:profile.name,email:profile.email,phone:profile.phone,org:profile.currentCompany};
-      const answer=Object.hasOwn(base,el.name)?base[el.name]:profile.answers[label];
+      // Own properties only: a field labelled "constructor" or "__proto__" must not get an inherited value.
+      const answers=profile.answers||{},answer=Object.hasOwn(base,el.name)?base[el.name]:Object.hasOwn(answers,label)?answers[label]:undefined;
       if(answer===undefined||answer==='')throw new Error(`Unanswered field: ${label||el.name||'unknown'}`);
       let option;
       if(el.tagName==='SELECT'){option=[...el.options].find(x=>x.textContent===answer);if(!option)throw new Error(`Answer unavailable: ${label}`);}

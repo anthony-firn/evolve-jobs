@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateSecretKey} from 'nostr-tools';
-import {normalize, assess, parsePublicJob, discover} from '../src/core.js';
+import {normalize, assess, parsePublicJob, discover, decode} from '../src/core.js';
+import {regionMatchers} from '../src/pay.js';
 import {makeEvent, readEvent} from '../src/network.js';
 import {Ledger} from '../src/worker.js';
 const now=Date.now();
@@ -52,4 +53,9 @@ test('application reservations prevent duplicates, preserve uncertain attempts a
   assert.throws(()=>ledger.reserve('three',2,now),/Daily/);
   assert.equal(ledger.all().length,2);
   ledger.close();
+});
+test('lookups by text from a listing or a config use own keys only',()=>{
+  assert.equal(decode('&constructor;&amp;&valueof;&lt;'),'&constructor;&&valueof;<');
+  const regions=regionMatchers(['constructor','toString','__proto__']);
+  assert.deepEqual([regions.state.length,regions.metro.length],[0,3]);
 });

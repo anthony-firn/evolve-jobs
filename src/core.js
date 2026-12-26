@@ -40,7 +40,7 @@ const codePoint = e => {
   const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
 };
-export const decode = s => s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? codePoint(e) : ENTITIES[e.toLowerCase()] ?? m);
+export const decode = s => s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? codePoint(e) : Object.hasOwn(ENTITIES, e.toLowerCase()) ? ENTITIES[e.toLowerCase()] : m);
 // Plain text from HTML (Greenhouse sends it entity-escaped). Block ends become line breaks so impact
 // scoring can drop benefits lines. The result is only ever shown as text, never as markup.
 export function htmlText(html) {

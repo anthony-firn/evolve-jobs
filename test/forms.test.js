@@ -41,3 +41,17 @@ test('saved answers are never filled into fields a person cannot see',async()=>{
     assert.equal(await page.locator('#w').evaluate(visibleToUser),true);
   }finally{await browser.close();}
 });
+test('a field labelled constructor, toString or __proto__ stops the attempt instead of getting an inherited value',async()=>{
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage();
+    for(const label of ['constructor','toString','__proto__']){
+      await page.setContent(basic+`<label>${label}<input name="question" required></label>`);
+      for(const answers of [undefined,{},{'Work authorization':'Test answer'}])await assert.rejects(()=>fillLever(page,{...profile,answers}),new RegExp(`Unanswered field: ${label}$`));
+      assert.equal(await page.locator('[name=question]').inputValue(),'');
+      // A saved answer for exactly that label is still used.
+      await fillLever(page,{...profile,answers:JSON.parse(`{"${label}":"Own answer"}`)});
+      assert.equal(await page.locator('[name=question]').inputValue(),'Own answer');
+    }
+  }finally{await browser.close();}
+});

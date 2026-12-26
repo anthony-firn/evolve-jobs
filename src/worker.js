@@ -52,7 +52,8 @@ export async function fillLever(page, profile) {
       await field.setInputFiles(profile.resume); resumeAttached = true; continue;
     }
     const base = {name: profile.name, email: profile.email, phone: profile.phone, org: profile.currentCompany};
-    const answer = Object.hasOwn(base, meta.name) ? base[meta.name] : profile.answers?.[meta.label];
+    // Own properties only: a field labelled "constructor" or "__proto__" must not get an inherited value.
+    const answers = profile.answers || {}, answer = Object.hasOwn(base, meta.name) ? base[meta.name] : Object.hasOwn(answers, meta.label) ? answers[meta.label] : undefined;
     if (answer === undefined || answer === '') throw new Error(`Unanswered field: ${meta.label || meta.name || 'unknown'}`);
     if (meta.tag === 'SELECT') await field.selectOption({label: String(answer)});
     else await field.fill(String(answer));

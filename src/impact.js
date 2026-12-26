@@ -68,7 +68,7 @@ export function postingEvidence(job, categories) {
 
 export function assessImpact(job, policy = {}, companies = {}) {
   const p = impactPolicy(policy);
-  const facts = companies[companyKey(job)] || null;
+  const key = companyKey(job), facts = Object.hasOwn(companies, key) && companies[key] || null; // own keys only: a board named "constructor" has no facts
   const reasons = [];
   const vetoes = [];
   let score = 0;
@@ -80,8 +80,8 @@ export function assessImpact(job, policy = {}, companies = {}) {
       reasons.push(`company facts: ${round(facts.impact)} (${facts.note || 'no note'})`);
     } else {
       for (const name of curated) {
-        const c = p.categories[name];
-        if (!c) throw new Error(`Unknown impact category ${name} for ${companyKey(job)}`);
+        const c = Object.hasOwn(p.categories, name) ? p.categories[name] : null;
+        if (!c) throw new Error(`Unknown impact category ${name} for ${key}`);
         score += c.weight;
         reasons.push(`company facts: ${c.label} ${c.weight > 0 ? '+' : ''}${c.weight}`);
       }

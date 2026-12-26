@@ -145,6 +145,21 @@ test('a styled choice control stops the attempt instead of being skipped',{timeo
     for(const page of context.pages())if(page.url().includes('/fixture/'))assert.equal(await page.evaluate(()=>window.submits),0);
   }finally{await close();}
 });
+test('a field labelled constructor, toString or __proto__ stops the attempt instead of getting an inherited value',{timeout:45000},async()=>{
+  const {context,worker,panel,state:read,close}=await launch();
+  try{
+    const labels={ctor:'constructor',tostring:'toString',proto:'__proto__'};
+    await context.route('https://api.lever.co/**',route=>route.fulfill({json:Object.keys(labels).map(id=>({...post,id}))}));
+    await context.route('https://jobs.lever.co/**',route=>{const label=labels[new URL(route.request().url()).pathname.split('/')[2]];return route.fulfill({contentType:'text/html',body:`<form><label>Name<input name="name" required></label><label>Email<input type="email" name="email" required></label><label>Resume<input type="file" name="resume" required></label><label>${label}<input name="question" required></label><button type="submit">Submit application</button></form><script>window.submits=0;document.querySelector("form").addEventListener("submit",e=>{e.preventDefault();window.submits++;});</script>`});});
+    const settings={truthful:true,autoSubmit:true,employers:['fixture'],maxPerDay:5,plan:{version:1,policy,jobs:Object.keys(labels).map(id=>normalize('fixture',{...post,id}))},profile};
+    await worker.evaluate(async settings=>chrome.storage.local.set({settings}),settings);
+    await panel.locator('#start').click();
+    await panel.waitForFunction(()=>document.querySelector('#history').textContent.includes('No unattempted matching roles'),null,{timeout:30000});
+    const state=await read();
+    assert.deepEqual(state.history.map(x=>[x.id.split(':')[2],x.status,x.note]).sort(),Object.entries(labels).map(([id,label])=>[id,'needs-review',`Unanswered field: ${label}`]).sort());
+    for(const page of context.pages())if(page.url().includes('/fixture/'))assert.deepEqual(await page.evaluate(()=>[window.submits,document.querySelector('[name=question]').value]),[0,'']);
+  }finally{await close();}
+});
 test('panel saves the submit setting off unless it is ticked',{timeout:30000},async()=>{
   const {panel,worker,close}=await launch();
   try{

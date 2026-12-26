@@ -67,3 +67,8 @@ test('impact policy rejects nonsense settings', () => {
   assert.throws(() => impactPolicy({categories: {x: {weight: 5, terms: ['a']}}}));
   assert.throws(() => assessImpact(job('a', ''), {}, {a: {categories: ['not-a-category']}}));
 });
+
+test('a board named like an Object property has no company facts and no hidden category', () => {
+  assert.ok(assessImpact(job('constructor', 'TypeScript services.')).reasons.includes('no company facts yet; posting phrases only'));
+  assert.throws(() => assessImpact(job('acme', 'TypeScript services.'), {}, {acme: {categories: ['constructor']}}), /Unknown impact category constructor for acme/);
+});

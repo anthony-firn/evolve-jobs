@@ -277,4 +277,18 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('evolve-jobs-rules'))?.minAnnual),130000);
     assert.ok(await page.evaluate(()=>scrollY)>before,'the page scrolled');
   }));
+  test('a click on the empty-list link or a listing link just after a rule was edited and saved is not lost',withPage(DESKTOP,async page=>{
+    const rule=page.locator('[name=excludedTerms]');
+    const saved=v=>page.waitForFunction(v=>JSON.parse(localStorage.getItem('evolve-jobs-rules'))?.excludedTerms.join()===v,v,{timeout:5000});
+    await rule.fill('clearance, visa');await saved('clearance,visa');
+    await page.locator('#listings a[href="#start"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'start','the empty-list link moved focus');
+    await page.context().route('https://jobs.lever.co/**',route=>route.fulfill({contentType:'text/html',body:'listing'}));
+    const listing={version:1,id:'lever:bluefin-widgets:fe-101',provider:'lever',board:'bluefin-widgets',postingId:'fe-101',title:'Frontend Engineer',company:'bluefin-widgets',location:'United States',remote:true,description:'javascript',salaryMin:135000,salaryMax:165000,currency:'USD',fetchedAt:Date.now()};
+    await page.locator('#import').setInputFiles({name:'jobs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([listing]))});
+    await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1);
+    await rule.fill('clearance');await saved('clearance');
+    const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:3000}),page.locator('#listings a',{hasText:'Review employer listing'}).click()]);
+    assert.match(popup.url(),/jobs\.lever\.co\/bluefin-widgets\/fe-101/);
+  }));
 });

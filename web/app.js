@@ -18,7 +18,10 @@ try {
 } catch {message('Saved rules unavailable; using the defaults.');}
 // Rule edits are saved as they are made: shortly after typing stops, at once when a field is left or Save is pressed, and
 // before the page is left. Rules that would not work are not saved; the line under Save says what to check.
-let saveTimer = 0;
+// applied: the rules last applied and stored, as JSON. Unchanged rules are not applied again: redrawing the list when a
+// field loses focus would swallow the click (on a listing link, say) that took the focus away.
+let saveTimer = 0, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
+const SAVED = 'Search rules saved in this browser.';
 function saveRules() {
   clearTimeout(saveTimer); saveTimer = 0;
   const p = readRules();
@@ -26,8 +29,10 @@ function saveRules() {
   if (bad) return rulesStatus(`Not saved yet. Check ${bad.labels[0].textContent.split(' (')[0].trim()}.`);
   if (!p.remoteOnly && !p.locations.length) return rulesStatus('Not saved yet. Tick Remote roles only or fill in a location.');
   try {validatePolicy(p);} catch(error) {return rulesStatus(`Not saved yet. ${error.message}.`);}
-  policy = p; if (ready) render();
-  try {localStorage.setItem('evolve-jobs-rules', JSON.stringify(p)); rulesStatus('Search rules saved in this browser.');}
+  const json = JSON.stringify(p);
+  if (json === applied) {if ($('#rules-status').textContent.startsWith('Not saved')) rulesStatus(SAVED); return;}
+  policy = p; applied = json; if (ready) render();
+  try {localStorage.setItem('evolve-jobs-rules', json); rulesStatus(SAVED);}
   catch {rulesStatus('Rules applied for this session; browser storage is unavailable.');}
 }
 // Said next to the control the person used (the page's status line is far from it on a phone). Cleared first, so doing

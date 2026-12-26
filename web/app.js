@@ -22,7 +22,8 @@ try {
 // not work are not saved; the line under Save says what to check.
 // applied: the rules the list is drawn with, as JSON (from when the matcher has loaded); kept: the rules in storage.
 // Unchanged rules are not applied or stored again: redrawing the list when a field loses focus would swallow the click
-// (on a listing link, say) that took the focus away. stored: whether the last attempt to store worked.
+// (on a listing link, say) that took the focus away. Save always stores, as another tab may have stored other rules.
+// stored: whether the last attempt to store worked.
 let saveTimer = 0, stored = true, applied = null, kept = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
 const SAVED = 'Search rules saved in this browser.', SESSION = 'Rules applied for this session; browser storage is unavailable.';
 // how: 'typing' (the pause after typing), 'leave' (a field lost focus), 'save' (the button) or 'hide' (the page is left).
@@ -36,7 +37,7 @@ function saveRules(how) {
   try {validatePolicy(p);} catch(error) {return status(`Not saved yet. ${error.message}.`);}
   const json = JSON.stringify(p);
   if (ready && json !== applied) {policy = p; applied = json; draw();}
-  if (json !== kept) try {localStorage.setItem('evolve-jobs-rules', json); kept = json; stored = true;} catch {stored = false;}
+  if (json !== kept || how === 'save') try {localStorage.setItem('evolve-jobs-rules', json); kept = json; stored = true;} catch {stored = false;}
   status(stored ? SAVED : SESSION);
 }
 // Said next to the control the person used (the page's status line is far from it on a phone). The same words again
@@ -60,8 +61,12 @@ form.addEventListener('submit', event=>{event.preventDefault(); saveRules('save'
 let pressing = false, redraw = false;
 function draw() {if (pressing) redraw = true; else render();}
 function drawPending() {if (redraw) {redraw = false; render();}}
-addEventListener('pointerdown', ()=>{pressing = true;}, true);
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, ()=>{pressing = false; setTimeout(drawPending);}, true);
+// Only a primary press clicks. A context menu or a drag swallows the pointerup, so those (and the window losing focus;
+// not a capture listener, which would also hear every field's blur) end the press too.
+const release = ()=>{pressing = false; setTimeout(drawPending);};
+addEventListener('pointerdown', event=>{if (event.isPrimary && event.button === 0) pressing = true;}, true);
+for (const type of ['pointerup', 'pointercancel', 'contextmenu', 'dragstart']) addEventListener(type, release, true);
+addEventListener('blur', release);
 // A phone may close a hidden tab without a pagehide, so a pending edit is saved as soon as the page is hidden too.
 const flush = ()=>{if (saveTimer) saveRules('hide');};
 addEventListener('pagehide', flush);

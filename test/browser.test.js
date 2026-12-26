@@ -347,4 +347,17 @@ describe('first visit on a phone or by keyboard',()=>{
     await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1,null,{timeout:3000});
     assert.equal(await page.locator('#rules-status').getAttribute('aria-atomic'),'true');
   }));
+  test('after a right-click on a rule field, a rule typed by keyboard still redraws the list',withPage(DESKTOP,async page=>{
+    const listing={version:1,id:'lever:bluefin-widgets:fe-101',provider:'lever',board:'bluefin-widgets',postingId:'fe-101',title:'Frontend Engineer',company:'bluefin-widgets',location:'United States',remote:true,description:'javascript',salaryMin:135000,salaryMax:165000,currency:'USD',fetchedAt:Date.now()};
+    await page.locator('#import').setInputFiles({name:'jobs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([listing]))});
+    await page.waitForFunction(()=>document.querySelector('#listings .job')?.textContent.includes('Matches your rules'));
+    const field=page.locator('[name=excludedTerms]');await field.focus();
+    await field.evaluate(el=>{ // a right-click: the context menu swallows the pointerup
+      el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true,button:2,buttons:2,isPrimary:true,pointerType:'mouse'}));
+      el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,composed:true,button:2,cancelable:true}));
+    });
+    await page.keyboard.press('End');await page.keyboard.type(', javascript');
+    await page.waitForFunction(t=>document.querySelector('#rules-status').textContent.trim()===t,'Search rules saved in this browser.',{timeout:5000});
+    await page.waitForFunction(()=>document.querySelector('#listings .job')?.textContent.includes('Excluded terms present'),null,{timeout:3000});
+  }));
 });

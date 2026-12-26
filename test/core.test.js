@@ -14,6 +14,15 @@ test('salary floor uses the lower bound, known annual interval and exact currenc
   for(const patch of [{salaryMin:90000,salaryMax:200000,payTiers:[]},{salaryMin:null,payTiers:[]},{currency:'CAD',payTiers:[]},{fetchedAt:now-86400001},{remote:false},{location:'Canada'},{description:'Python only'},{description:'JavaScript security clearance'}])assert.equal(assess({...job(),...patch},policy,now).eligible,false,JSON.stringify(patch));
   for(const interval of ['per-hour','per-hour-wage','per-month','per-month-salary',undefined])assert.equal(normalize('example',{...fixture,salaryRange:{...fixture.salaryRange,interval}}).salaryMin,null);
 });
+test('a listing that misses the pay floor says why: below your minimum, another currency, not stated or not readable',()=>{
+  const result=patch=>assess({...job(),payTiers:[],...patch},policy,now),none={salaryMin:null,salaryMax:null,currency:null};
+  assert.deepEqual(result({salaryMin:85000,salaryMax:95000}).reasons,['Pay is below your minimum']);
+  assert.deepEqual(result({salaryMin:90000,salaryMax:110000,currency:'EUR'}).reasons,['Pay is in another currency (pay in EUR, not compared with USD)']);
+  assert.deepEqual(result(none).reasons,['Annual base pay not stated']);
+  assert.deepEqual(result({...none,payUnread:true}).reasons,['Pay could not be read']);
+  // Pay that is not there or not readable is shown for review; pay that was read and is too low, or in another currency, is not.
+  assert.deepEqual([none,{...none,payUnread:true},{salaryMin:85000,salaryMax:95000},{salaryMin:90000,currency:'EUR'}].map(x=>result(x).review),[true,true,false,false]);
+});
 test('normalization never trusts remote URLs or profile properties',()=>{
   const j=normalize('example',{...fixture,applyUrl:'https://evil.test',profile:{email:'private'}});
   assert.equal(j.applyUrl,'https://jobs.lever.co/example/abc-123/apply');

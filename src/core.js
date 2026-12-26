@@ -158,7 +158,10 @@ export function validatePolicy(p) {
   return p;
 }
 // companies: optional curated company facts for impact scoring (see impact.js), keyed by companyKey().
-export const NO_PAY = 'Annual salary floor or currency not confirmed';
+// Why a listing misses the pay floor: no annual base pay in the API (or HN header), pay figures that could not be read,
+// pay in another currency, or pay that was read and is below the floor. Only the first two are shown for review.
+export const NO_PAY = 'Annual base pay not stated';
+const PAY_UNREAD = 'Pay could not be read';
 export const REVIEW_GROUP = 'needs review (pay not posted or not read)';
 export const STALE_DAYS = 45;
 // HN posts say "US", "USA" or "North America" where a rule says "United States"; capitals only ("us" is a pronoun).
@@ -188,7 +191,8 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
   const text = `${job.title}\n${job.description}`.toLowerCase();
   if (!Number.isFinite(job.fetchedAt) || now - job.fetchedAt > 86400000 || job.fetchedAt > now + 300000) reasons.push('Listing must be refreshed');
   const pay = effectivePay(job, policy); // base pay in your currency only; other currencies and OTE are never compared
-  if (!matcher.salaryMeets(pay.min ?? NaN, policy.minAnnual)) reasons.push(pay.note?.startsWith('pay in ') ? `Pay is in another currency (${pay.note})` : NO_PAY);
+  const payReason = pay.min != null ? 'Pay is below your minimum' : pay.note?.startsWith('pay in ') ? `Pay is in another currency (${pay.note})` : job.payUnread ? PAY_UNREAD : NO_PAY;
+  if (!matcher.salaryMeets(pay.min ?? NaN, policy.minAnnual)) reasons.push(payReason);
   if (job.provider === 'hn') {
     const ago = now - job.postedAt; // a missing or future date (an imported file can say anything) is unknown, not fresh
     if (!Number.isFinite(job.postedAt) || ago < -300000) reasons.push('Posted date unknown');
@@ -206,7 +210,7 @@ export function assess(job, policy, now = Date.now(), companies = {}) {
   if (policy.remoteOnly && !job.remote) reasons.push('Remote work not confirmed');
   if (policy.country === 'US' && foreignOnly(job.location)) reasons.push('Location is outside the United States');
   if (policy.locations.length && !policy.locations.some(x => matcher.contains(placeText(job).toLowerCase(), x.toLowerCase()))) reasons.push('Location does not match');
-  const outcome = () => ({eligible: reasons.length === 0, reasons, review: pay.min == null && reasons.length === 1 && reasons[0] === NO_PAY, pay});
+  const outcome = () => ({eligible: reasons.length === 0, reasons, review: reasons.length === 1 && (reasons[0] === NO_PAY || reasons[0] === PAY_UNREAD), pay});
   if (policy.impact === undefined) return outcome();
   const impact = assessImpact(job, policy.impact, companies);
   reasons.push(...impactReasons(impact, policy.impact));

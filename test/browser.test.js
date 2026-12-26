@@ -6,6 +6,13 @@ import {chromium} from 'playwright';
 import path from 'node:path';
 // The policy the site is deployed with, read from the built _headers file.
 const CSP=(await readFile('dist/site/_headers','utf8')).match(/^\s*Content-Security-Policy: (.+)$/m)[1];
+test('the site CSP keeps every directive it ships with, so loosening or adding one fails here',()=>{
+  assert.deepEqual(CSP.split(';').map(d=>d.trim().split(/\s+/).join(' ')),[
+    "default-src 'self'","script-src 'self' 'wasm-unsafe-eval'","worker-src 'self'","style-src 'self'",
+    "connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:",
+    "object-src 'none'","base-uri 'none'","form-action 'none'","require-trusted-types-for 'script'","trusted-types jobs-sw",
+  ]);
+});
 const serve=async(csp=CSP)=>{
   const root=path.resolve('dist/site');
   const server=createServer(async(req,res)=>{

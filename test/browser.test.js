@@ -261,4 +261,12 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.equal(await page.locator('#download-status').getAttribute('role'),'status');
     assert.ok(await inView(page.locator('#download-status')),'on screen next to the link');
   }));
+  test('keyboard focus on the file import is easy to see',withPage(DESKTOP,async page=>{
+    for(let i=0;i<10&&await page.evaluate(()=>document.activeElement.id)!=='import';i++)await page.keyboard.press('Tab');
+    const look=await page.evaluate(()=>{const input=document.activeElement,box=getComputedStyle(input.closest('label.file')),own=getComputedStyle(input);
+      return {id:input.id,ring:box.outlineStyle,width:parseFloat(box.outlineWidth),offset:parseFloat(box.outlineOffset),own:own.outlineColor,fill:box.backgroundColor};});
+    assert.equal(look.id,'import');
+    assert.deepEqual([look.ring,look.width>=2,look.offset>0],['solid',true,true],'a ring around the whole box, like the buttons have');
+    assert.notEqual(look.own,look.fill,'the field\'s own outline is not the colour of the box it sits in');
+  }));
 });

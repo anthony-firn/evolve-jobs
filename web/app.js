@@ -41,6 +41,8 @@ try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}
 const live = new WeakSet(); // HN posts loaded from Hacker News in this session; imported or relayed copies are not trusted for links
 function message(text) {$('#status').textContent = text;}
+// The example and the file import sit at the top of the page, far above the list: show what they loaded, or why not.
+function showResult(loaded) {$('#status').scrollIntoView({block:'start'});if (loaded) $('#listings').focus({preventScroll:true});}
 function readRules() {
   const data = new FormData(form);
   const p = {minAnnual:Number(data.get('minAnnual')),currency:data.get('currency').trim(),remoteOnly:data.has('remoteOnly')};
@@ -80,8 +82,8 @@ function render() {
 $('#import').addEventListener('change',async event=>{
   try {const file=event.target.files[0];if(!file)return;if(file.size>5_000_000)throw new Error('Choose a JSON file under 5 MB');
     const data=JSON.parse(await file.text());if(!Array.isArray(data)||data.length>5000)throw new Error('Expected an array of up to 5,000 listings');
-    jobs=[...new Map(data.map(parsePublicJob).map(j=>[j.id,j])).values()];render();message(`Imported ${jobs.length} listings. Peer data requires employer verification.`);
-  } catch(error){message(error.message);}
+    jobs=[...new Map(data.map(parsePublicJob).map(j=>[j.id,j])).values()];render();message(`Imported ${jobs.length} listings. Peer data requires employer verification.`);showResult(true);
+  } catch(error){message(error.message);showResult(false);}
 });
 $('#plan').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,policy,jobs:jobs.filter(j=>j.provider==='lever'&&!j.board.startsWith('fictional-'))},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='application-plan.json';a.click();const skipped=jobs.filter(j=>j.provider!=='lever'&&!j.board.startsWith('fictional-')).length;message(skipped?`Exported Lever listings only. ${skipped} Hacker News, Greenhouse or Ashby listings link out and are not in the plan.`:'Exported the application plan.');setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('#export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(jobs,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='jobs.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
@@ -89,7 +91,7 @@ $('#connect').addEventListener('click',async()=>{
   $('#connect').disabled=true;message('Requesting public listings from the selected relays...');
   try{const received=await receive($('#relays').value.split(',').map(x=>x.trim()).filter(Boolean));jobs=[...new Map([...jobs,...received].map(j=>[j.id,j])).values()];render();message(`Received ${received.length} listings. This new network may have no publishers yet.`);}catch(error){message(error.message);}finally{$('#connect').disabled=false;}
 });
-$('#example').addEventListener('click',()=>{jobs=[{version:1,provider:'lever',board:'fictional-example',postingId:'example',id:'lever:fictional-example:example',title:'Fictional JavaScript engineer (example only)',company:'Fictional company',location:'United States',remote:true,description:'Example JavaScript position. This is not a real vacancy.',salaryMin:120000,salaryMax:155000,currency:'USD',fetchedAt:Date.now()}];render();message('Fictional example loaded. It cannot be submitted to an employer.');});
+$('#example').addEventListener('click',()=>{jobs=[{version:1,provider:'lever',board:'fictional-example',postingId:'example',id:'lever:fictional-example:example',title:'Fictional JavaScript engineer (example only)',company:'Fictional company',location:'United States',remote:true,description:'Example JavaScript position. This is not a real vacancy.',salaryMin:120000,salaryMax:155000,currency:'USD',fetchedAt:Date.now()}];render();message('Fictional example loaded. It cannot be submitted to an employer.');showResult(true);});
 render();
 
 $('#check').addEventListener('click', async()=>{

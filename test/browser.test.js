@@ -204,4 +204,20 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.equal(await page.locator('[name=remoteOnly]').isChecked(),false,'the last rules that worked are the ones kept');
     assert.match(await page.locator('aside > p').first().textContent(),/^Saved in this browser as you type\./);
   }));
+  test('the example and the file import come before the search rules and are on the first screen; what they load is brought into view',async()=>{
+    for(const viewport of [PHONE,DESKTOP])await withPage(viewport,async page=>{
+      const rules=await page.locator('#rules').boundingBox();
+      for(const id of ['#import','#example']){
+        const box=await page.locator(id).boundingBox();
+        assert.ok(box.y+box.height<=viewport.height,`${id} is on the first screen at ${viewport.width}px`);
+        assert.ok(await page.locator(id).evaluate((el,form)=>!!(el.compareDocumentPosition(document.querySelector(form))&Node.DOCUMENT_POSITION_FOLLOWING),'#rules'),`${id} comes before the rules form`);
+        assert.ok(box.y<rules.y,`${id} is above the rules form`);
+      }
+      if(viewport===DESKTOP){const results=await page.locator('section[aria-labelledby=results-heading]').boundingBox();assert.ok(Math.abs(results.y-(await page.locator('.workspace aside').boundingBox()).y)<2&&results.x>rules.x,'the rules stay beside the listings');}
+      await page.locator('#example').click();await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1);
+      assert.ok(await inView(page.locator('#listings .job h3')),`the example listing is brought into view at ${viewport.width}px`);
+      assert.ok(await inView(page.locator('#status')),'with the status line that says what was loaded');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'listings');
+    })();
+  });
 });

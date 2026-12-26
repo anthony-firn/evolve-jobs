@@ -22,27 +22,36 @@ try {
 // field loses focus would swallow the click (on a listing link, say) that took the focus away.
 let saveTimer = 0, applied = (()=>{try {return localStorage.getItem('evolve-jobs-rules');} catch {return null;}})();
 const SAVED = 'Search rules saved in this browser.';
-function saveRules() {
+// how: 'typing' (the pause after typing), 'leave' (a field lost focus), 'save' (the button) or 'hide' (the page is left).
+function saveRules(how) {
   clearTimeout(saveTimer); saveTimer = 0;
-  const p = readRules();
+  const p = readRules(), status = text => rulesStatus(text, how === 'leave' || how === 'save');
   const bad = [...form.elements].find(el => el.willValidate && !el.checkValidity()) || ['titleTerms','requiredTerms'].map(key => form.elements[key]).find(el => !p[el.name].length);
-  if (bad) return rulesStatus(`Not saved yet. Check ${bad.labels[0].textContent.split(' (')[0].trim()}.`);
-  if (!p.remoteOnly && !p.locations.length) return rulesStatus('Not saved yet. Tick Remote roles only or fill in a location.');
-  try {validatePolicy(p);} catch(error) {return rulesStatus(`Not saved yet. ${error.message}.`);}
+  if (bad) return status(`Not saved yet. Check ${bad.labels[0].textContent.split(' (')[0].trim()}.`);
+  if (!p.remoteOnly && !p.locations.length) return status('Not saved yet. Tick Remote roles only or fill in a location.');
+  try {validatePolicy(p);} catch(error) {return status(`Not saved yet. ${error.message}.`);}
   const json = JSON.stringify(p);
-  if (json === applied) {if ($('#rules-status').textContent.startsWith('Not saved')) rulesStatus(SAVED); return;}
+  if (json === applied) return status(SAVED);
   policy = p; applied = json; if (ready) render();
-  try {localStorage.setItem('evolve-jobs-rules', json); rulesStatus(SAVED);}
-  catch {rulesStatus('Rules applied for this session; browser storage is unavailable.');}
+  try {localStorage.setItem('evolve-jobs-rules', json); status(SAVED);}
+  catch {status('Rules applied for this session; browser storage is unavailable.');}
 }
-// Said next to the control the person used (the page's status line is far from it on a phone). Cleared first, so doing
-// the same thing again still shows (and screen readers announce) a change.
-function say(el, text) {el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
-function rulesStatus(text) {say($('#rules-status'), text);}
-form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 500);});
-form.addEventListener('change', saveRules);
-form.addEventListener('submit', event=>{event.preventDefault(); saveRules();});
-addEventListener('pagehide', ()=>{if (saveTimer) saveRules();});
+// Said next to the control the person used (the page's status line is far from it on a phone). The same words again
+// toggle a trailing no-break space, so screen readers announce them while nothing on the page moves: clearing the line
+// first let scroll anchoring shift the page under a click in progress, and the click missed.
+function say(el, text) {el.textContent = el.textContent === text ? text + '\u00a0' : text;}
+// Leaving a field and pressing Save are announced; a save while typing changes the words only when they change, so a
+// screen reader is not interrupted at every pause. Save pressed straight after leaving a field (one click) is said once.
+let said = {text: null, at: 0};
+function rulesStatus(text, announce) {
+  const el = $('#rules-status'), now = Date.now();
+  if (announce && !(said.text === text && now - said.at < 1000)) {said = {text, at: now}; say(el, text);}
+  else if (said.text !== text) {said = {...said, text}; el.textContent = text;}
+}
+form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 500, 'typing');});
+form.addEventListener('change', ()=>saveRules('leave'));
+form.addEventListener('submit', event=>{event.preventDefault(); saveRules('save');});
+addEventListener('pagehide', ()=>{if (saveTimer) saveRules('hide');});
 // Chrome steps a focused number field when the mouse wheel turns over it, so scrolling the page past the pay floor would
 // quietly save 129999 for 130000. Leaving the field first (which saves it) lets the wheel scroll the page instead.
 for (const el of form.querySelectorAll('input[type=number]')) el.addEventListener('wheel', ()=>{if (document.activeElement === el) el.blur();}, {passive: true});

@@ -291,4 +291,15 @@ describe('first visit on a phone or by keyboard',()=>{
     const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:3000}),page.locator('#listings a',{hasText:'Review employer listing'}).click()]);
     assert.match(popup.url(),/jobs\.lever\.co\/bluefin-widgets\/fe-101/);
   }));
+  test('the line under Save is announced on leaving a field or pressing Save, once, and not again for each save while typing',withPage(DESKTOP,async page=>{
+    const SAVED='Search rules saved in this browser.',field=page.locator('[name=minAnnual]');
+    await page.evaluate(()=>{window.said=[];new MutationObserver(()=>window.said.push(document.querySelector('#rules-status').textContent)).observe(document.querySelector('#rules-status'),{childList:true,characterData:true,subtree:true});});
+    const said=async()=>{const r=await page.evaluate(()=>window.said);await page.evaluate(()=>{window.said=[];});return r;};
+    await field.fill('130000');await page.waitForFunction(t=>document.querySelector('#rules-status').textContent===t,SAVED,{timeout:5000});
+    assert.deepEqual(await said(),[SAVED],'the first save while typing shows the words');
+    await field.fill('135000');await page.waitForFunction(()=>JSON.parse(localStorage.getItem('evolve-jobs-rules')).minAnnual===135000,null,{timeout:5000});await page.waitForTimeout(300);
+    assert.deepEqual(await said(),[],'a later save while typing, with the same words, says nothing');
+    await page.locator('#rules button[type=submit]').click();await page.waitForTimeout(400); // leaves the field (change), then submits
+    assert.deepEqual((await said()).map(t=>t.trim()),[SAVED],'leaving the field and pressing Save in one click is announced once');
+  }));
 });

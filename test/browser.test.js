@@ -232,4 +232,10 @@ describe('first visit on a phone or by keyboard',()=>{
     const tabs={};for(let i=1;i<=8;i++){await page.keyboard.press('Tab');tabs[await page.evaluate(()=>document.activeElement.id)]??=i;}
     assert.ok(tabs.import<=5&&tabs.example<=6,JSON.stringify(tabs));
   }));
+  test('before the extension download, the page says it needs a computer with a Chromium browser',withPage(PHONE,async page=>{
+    const note=await page.locator('a[download]').evaluate(a=>{const el=document.getElementById(a.getAttribute('aria-describedby'));return el&&{text:el.textContent,before:!!(el.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)};});
+    assert.ok(note,'the download link is described by a note');
+    assert.equal(note.text,'Needs a computer with Chrome or another Chromium browser. It does not work on a phone.');
+    assert.ok(note.before,'the note comes before the link');
+  }));
 });

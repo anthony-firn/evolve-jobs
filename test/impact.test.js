@@ -72,3 +72,13 @@ test('a board named like an Object property has no company facts and no hidden c
   assert.ok(assessImpact(job('constructor', 'TypeScript services.')).reasons.includes('no company facts yet; posting phrases only'));
   assert.throws(() => assessImpact(job('acme', 'TypeScript services.'), {}, {acme: {categories: ['constructor']}}), /Unknown impact category constructor for acme/);
 });
+
+test('company facts with a fixed score still read only own impact categories', () => {
+  // A polluted Object.prototype stands in for any inherited value; "constructor" is not a category.
+  Object.defineProperty(Object.prototype, 'veto', {value: true, configurable: true});
+  try {
+    assert.equal(assessImpact(job('acme', 'TypeScript services.'), {}, {acme: {impact: 0.5, categories: ['constructor']}}).vetoed, false);
+  } finally {
+    delete Object.prototype.veto;
+  }
+});

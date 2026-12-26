@@ -86,7 +86,10 @@ export function assessImpact(job, policy = {}, companies = {}) {
         reasons.push(`company facts: ${c.label} ${c.weight > 0 ? '+' : ''}${c.weight}`);
       }
     }
-    for (const name of curated) if (p.categories[name]?.veto) vetoes.push({category: name, label: p.categories[name].label, source: 'company facts', review: false});
+    for (const name of curated) {
+      const c = Object.hasOwn(p.categories, name) ? p.categories[name] : null;
+      if (c?.veto) vetoes.push({category: name, label: c.label, source: 'company facts', review: false});
+    }
   } else {
     reasons.push('no company facts yet; posting phrases only');
   }

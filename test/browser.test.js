@@ -246,4 +246,11 @@ describe('first visit on a phone or by keyboard',()=>{
     await page.locator('#example').click();await page.waitForFunction(()=>document.querySelectorAll('#listings .job').length===1);
     assert.equal(await page.locator('#listings > p').count(),0,'gone once there are listings');
   }));
+  test('the place field says that leaving it empty means any place',withPage(PHONE,async page=>{
+    const field=page.locator('[name=locations]');
+    const hint=await field.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent);
+    assert.equal(hint,'Leave empty for any place, when Remote roles only is ticked.');
+    const box=await field.boundingBox(),under=await page.locator('#locations-hint').boundingBox();
+    assert.ok(under.y>=box.y+box.height&&under.y-(box.y+box.height)<16,'right under the field');
+  }));
 });

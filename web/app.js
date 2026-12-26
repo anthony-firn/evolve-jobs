@@ -1,14 +1,14 @@
 import {loadMatcher} from '../src/wasm.js';
-import {assess, parsePublicJob, discover, setMatcher, REVIEW_GROUP} from '../src/core.js';
+import {assess, parsePublicJob, discover, setMatcher, validatePolicy, REVIEW_GROUP} from '../src/core.js';
 import {checkPosting, checkLines, formatDate, FIELD_HELP} from '../src/posting.js';
 import {discoverHN} from '../src/hn.js';
 import {generateSecretKey} from 'nostr-tools';
 import {publish, receive} from '../src/network.js';
 const $ = s => document.querySelector(s);
 const form = $('#rules');
-// Restore the saved rules and stop the form navigating before the matcher download (an await) finishes; otherwise a slow
-// download leaves the defaults showing, and a quick edit or reload loses what the person saved.
-form.addEventListener('submit', event=>event.preventDefault());
+let jobs = [], policy, ready = false; // ready: the matcher has loaded and the list can be drawn
+// Restore the saved rules and start saving edits before the matcher download (an await) finishes; otherwise a slow
+// download leaves the defaults showing, and a quick edit or reload loses what the person typed.
 try {
   const saved = JSON.parse(localStorage.getItem('evolve-jobs-rules'));
   if (saved) for (const [key,value] of Object.entries(saved)) {
@@ -16,9 +16,29 @@ try {
     if (field) {if (field.type === 'checkbox') field.checked = value === true; else field.value = Array.isArray(value) ? value.join(', ') : value;}
   }
 } catch {message('Saved rules unavailable; using the defaults.');}
+// Rule edits are saved as they are made: shortly after typing stops, at once when a field is left or Save is pressed, and
+// before the page is left. Rules that would not work are not saved; the line under Save says what to check.
+let saveTimer = 0;
+function saveRules() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  const p = readRules();
+  const bad = [...form.elements].find(el => el.willValidate && !el.checkValidity()) || ['titleTerms','requiredTerms'].map(key => form.elements[key]).find(el => !p[el.name].length);
+  if (bad) return rulesStatus(`Not saved yet. Check ${bad.labels[0].textContent.split(' (')[0].trim()}.`);
+  if (!p.remoteOnly && !p.locations.length) return rulesStatus('Not saved yet. Tick Remote roles only or fill in a location.');
+  try {validatePolicy(p);} catch(error) {return rulesStatus(`Not saved yet. ${error.message}.`);}
+  policy = p; if (ready) render();
+  try {localStorage.setItem('evolve-jobs-rules', JSON.stringify(p)); rulesStatus('Search rules saved in this browser.');}
+  catch {rulesStatus('Rules applied for this session; browser storage is unavailable.');}
+}
+// Said next to the Save button, where the person is: the page's status line is far below it on a phone. Cleared first,
+// so pressing Save again still shows (and screen readers announce) a change.
+function rulesStatus(text) {const el=$('#rules-status');el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
+form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 500);});
+form.addEventListener('change', saveRules);
+form.addEventListener('submit', event=>{event.preventDefault(); saveRules();});
+addEventListener('pagehide', ()=>{if (saveTimer) saveRules();});
 try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}
-let jobs = [], policy;
 const live = new WeakSet(); // HN posts loaded from Hacker News in this session; imported or relayed copies are not trusted for links
 function message(text) {$('#status').textContent = text;}
 function readRules() {
@@ -28,7 +48,7 @@ function readRules() {
   for (const key of ['titleTerms','requiredTerms','excludedTerms','locations']) p[key] = data.get(key).split(',').map(x=>x.trim()).filter(Boolean);
   return p;
 }
-policy = readRules();
+policy = readRules(); ready = true;
 function node(tag, text, className) {const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
 const group=({result})=>result.eligible?0:result.review?1:2;
 function render() {
@@ -57,10 +77,6 @@ function render() {
     root.append(card);
   }
 }
-// Said next to the Save button, where the person is: the page's status line is far below it on a phone. Cleared first,
-// so pressing Save again still shows (and screen readers announce) a change.
-function rulesStatus(text) {const el=$('#rules-status');el.textContent='';setTimeout(()=>{el.textContent=text;},100);}
-form.addEventListener('submit', event=>{event.preventDefault();policy=readRules();render();try{localStorage.setItem('evolve-jobs-rules',JSON.stringify(policy));rulesStatus('Search rules saved in this browser.');}catch{rulesStatus('Rules applied for this session; browser storage is unavailable.');}});
 $('#import').addEventListener('change',async event=>{
   try {const file=event.target.files[0];if(!file)return;if(file.size>5_000_000)throw new Error('Choose a JSON file under 5 MB');
     const data=JSON.parse(await file.text());if(!Array.isArray(data)||data.length>5000)throw new Error('Expected an array of up to 5,000 listings');

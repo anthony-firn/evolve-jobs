@@ -188,4 +188,20 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.equal(await page.locator('#rules-status').getAttribute('role'),'status');
     assert.ok(await inView(page.locator('#rules-status')),'the confirmation is on screen where Save was pressed');
   }));
+  test('search rules are saved as they are typed, without pressing Save; a value that would not work is not saved',withPage(DESKTOP,async page=>{
+    const status=()=>page.locator('#rules-status').textContent(),pay=()=>page.locator('[name=minAnnual]').inputValue();
+    await page.locator('[name=minAnnual]').fill('130000');await page.waitForTimeout(1000);await page.reload();assert.equal(await pay(),'130000');
+    await page.locator('[name=minAnnual]').fill('135000');
+    await page.waitForFunction(()=>document.querySelector('#rules-status')?.textContent==='Search rules saved in this browser.',null,{timeout:3000});
+    await page.locator('[name=minAnnual]').fill('140000');await page.reload(); // reloading straight after typing keeps it too
+    assert.equal(await pay(),'140000');
+    await page.locator('[name=minAnnual]').fill('');
+    await page.waitForFunction(()=>/^Not saved yet/.test(document.querySelector('#rules-status')?.textContent),null,{timeout:3000});
+    assert.equal(await status(),'Not saved yet. Check Minimum annual pay.');
+    await page.locator('[name=minAnnual]').fill('140000');await page.locator('[name=remoteOnly]').uncheck();await page.locator('[name=locations]').fill('');
+    await page.waitForFunction(()=>document.querySelector('#rules-status')?.textContent==='Not saved yet. Tick Remote roles only or fill in a location.',null,{timeout:3000});
+    await page.reload();assert.equal(await pay(),'140000');assert.equal(await page.locator('[name=locations]').inputValue(),'United States');
+    assert.equal(await page.locator('[name=remoteOnly]').isChecked(),false,'the last rules that worked are the ones kept');
+    assert.match(await page.locator('aside > p').first().textContent(),/^Saved in this browser as you type\./);
+  }));
 });

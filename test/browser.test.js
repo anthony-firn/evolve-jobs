@@ -4,10 +4,12 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import path from 'node:path';
+// The policy the site is deployed with, read from the built _headers file.
+const CSP=(await readFile('dist/site/_headers','utf8')).match(/^\s*Content-Security-Policy: (.+)$/m)[1];
 const serve=async()=>{
   const root=path.resolve('dist/site');
   const server=createServer(async(req,res)=>{
-    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.lever.co https://boards-api.greenhouse.io https://api.ashbyhq.com https://hn.algolia.com https://hacker-news.firebaseio.com wss:; object-src 'none'; form-action 'none'");res.end(body);}catch{res.writeHead(404).end();}
+    try{const rel=new URL(req.url,'http://localhost').pathname;const file=path.join(root,rel==='/'?'index.html':rel);if(!file.startsWith(root+'/'))throw new Error('Path');const body=await readFile(file);res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.html':'text/html','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.setHeader('Content-Security-Policy',CSP);res.end(body);}catch{res.writeHead(404).end();}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   return server;
@@ -40,6 +42,8 @@ test('browser loads WASM under the site CSP, searches direct employer fixtures a
     assert.match(await page.locator('#count').textContent(),/^0 rule matches/);
     await page.reload();assert.equal(await page.locator('[name=minAnnual]').inputValue(),'200000');
     assert.deepEqual(errors,[]);
+    // Trusted Types: no plain string reaches an HTML or script URL sink, and no second or other policy can be made.
+    assert.deepEqual(await page.evaluate(async()=>{const r=[];for(const f of [()=>{document.createElement('div').innerHTML='<b>x</b>';},()=>navigator.serviceWorker.register('./service-worker.js'),()=>trustedTypes.createPolicy('jobs-sw',{createScriptURL:x=>x}),()=>trustedTypes.createPolicy('other',{createScriptURL:x=>x})]){try{await f();r.push('allowed');}catch(e){r.push(e.name);}}return r;}),['TypeError','TypeError','TypeError','TypeError']);
     await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();
     await page.context().setOffline(true);await page.reload();
     await page.locator('#example').click();assert.match(await page.locator('#status').textContent(),/Fictional example/);

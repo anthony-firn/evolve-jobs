@@ -95,7 +95,10 @@ $('#discover').addEventListener('click', async()=>{
   }finally{$('#discover').disabled=false;}
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+// Trusted Types (see _headers): the page's only script URL is its own service worker, and the one policy allows nothing else.
+const SW = './service-worker.js';
+const swURL = self.trustedTypes ? trustedTypes.createPolicy('jobs-sw', {createScriptURL: url => {if (url !== SW) throw new TypeError('Blocked script URL'); return url;}}).createScriptURL(SW) : SW;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(swURL).catch(()=>{});
 
 let publicSigningKey;
 $('#share').addEventListener('click',async()=>{

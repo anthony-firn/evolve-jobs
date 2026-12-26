@@ -14,3 +14,14 @@ export const packageNotice=async dir=>{
   const texts=await Promise.all(files.map(async f=>`\n--- ${f} ---\n\n${(await readFile(`${dir}/${f}`,'utf8')).trim()}\n`));
   return `\n=== ${name} ${version} (${license}) ===\n${texts.join('')}`;
 };
+
+// The Rust toolchain's own notices for the standard library and the crates it pulls in (dlmalloc on wasm32): its
+// COPYRIGHT-library.html, shipped unchanged, and the licence texts that file names for the library's in-tree source.
+export const rustNotices=async sysroot=>{
+  const doc=`${sysroot}/share/doc/rust`,html=await readFile(`${doc}/COPYRIGHT-library.html`);
+  const [inTree,outOfTree]=html.toString('utf8').split('id="out-of-tree-dependencies"');
+  const ids=[...new Set([...inTree.matchAll(/<b>License:<\/b>([^<]*)/g)].flatMap(m=>m[1].match(/[\w.+-]+/g)||[]))].filter(id=>!['AND','OR','WITH'].includes(id)).sort();
+  if(outOfTree===undefined||!ids.includes('MIT')||!ids.includes('Apache-2.0'))throw new Error(`${doc}/COPYRIGHT-library.html is not in the expected format`);
+  const texts=await Promise.all(ids.map(async id=>`\n--- ${id} ---\n\n${(await readFile(`${doc}/licenses/${id}.txt`,'utf8')).trim()}\n`));
+  return {html,licences:texts.join('')};
+};

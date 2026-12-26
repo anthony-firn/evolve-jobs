@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "description": "Local job search and application worker with public Nostr discovery",
   "scripts": {
-    "build": "cargo build --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown --release && node tools/build.mjs",
+    "build": "node tools/build.mjs",
     "test": "npm run build && cargo test --manifest-path wasm/Cargo.toml && node --test test/*.test.js",
     "jobs": "node src/cli.js"
   },

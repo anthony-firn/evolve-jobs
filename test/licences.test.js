@@ -1,14 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile, readdir} from 'node:fs/promises';
-import {mkdtempSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, writeFileSync, readFileSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {build} from 'esbuild';
 import {packageDirs, packageNotice} from '../tools/licences.mjs';
 // The bundles each shipped folder holds, as tools/build.mjs makes them. esbuild's metafile says which npm packages went in.
 const targets={site:[['web/app.js','esm']],extension:[['extension/background.js','esm'],['extension/panel.js','esm'],['extension/content.js','iife']]};
+// matcher.wasm comes from the pinned toolchain, whose own notice files must ship with it.
+const pinned=readFileSync('rust-toolchain.toml','utf8').match(/^channel\s*=\s*"([^"]+)"/m)[1];
+const rustDoc=`${execFileSync('rustc',['--print','sysroot'],{env:{...process.env,RUSTUP_TOOLCHAIN:pinned},encoding:'utf8'}).trim()}/share/doc/rust`;
 test('the site and the extension ship the full licence text of every bundled package',async()=>{
   for(const [target,entries] of Object.entries(targets)){
     const dirs=new Set();
@@ -25,8 +28,13 @@ test('the site and the extension ship the full licence text of every bundled pac
       assert.ok(files.length,`${name} has a licence file`);
       for(const file of files)assert.ok(notice.includes((await readFile(`${dir}/${file}`,'utf8')).trim()),`dist/${target} has ${name}'s ${file} in full`);
     }
+    assert.ok(notice.includes(`=== Rust standard library, from rustc ${pinned} `),`dist/${target} names the pinned Rust toolchain`);
+    for(const id of ['MIT','Apache-2.0'])assert.ok(notice.includes((await readFile(`${rustDoc}/licenses/${id}.txt`,'utf8')).trim()),`dist/${target} has the toolchain's ${id} text`);
+    assert.ok((await readFile(`dist/${target}/RUST-COPYRIGHT-library.html`)).equals(await readFile(`${rustDoc}/COPYRIGHT-library.html`)),`dist/${target} ships the toolchain's COPYRIGHT-library.html unchanged`);
   }
-  assert.match(execFileSync('python3',['-m','zipfile','-l','dist/site/evolve-jobs-extension.zip'],{encoding:'utf8'}),/THIRD-PARTY-LICENSES\.txt/,'the extension download includes it');
+  const zip=execFileSync('python3',['-m','zipfile','-l','dist/site/evolve-jobs-extension.zip'],{encoding:'utf8'});
+  assert.match(zip,/THIRD-PARTY-LICENSES\.txt/,'the extension download includes it');
+  assert.match(zip,/RUST-COPYRIGHT-library\.html/,'and the Rust notice file');
 });
 
 test('every copy of a bundled package keeps its own notice, with each licence and NOTICE file, and a package must name its licence',async()=>{
@@ -39,4 +47,16 @@ test('every copy of a bundled package keeps its own notice, with each licence an
   assert.ok(!notice.includes('not a licence'));
   await assert.rejects(packageNotice(pkg({LICENSE:'fixture text'},{name:'unnamed',version:'1.0.0'})),/has no license field/);
   await assert.rejects(packageNotice(pkg({},{name:'bare',version:'1.0.0',license:'MIT'})),/has no licence file/);
+});
+
+test('the build stops before touching dist when rustc is not the pinned version or its notice files are missing',()=>{
+  const bin=mkdtempSync(join(tmpdir(),'ej-rustc-'));
+  writeFileSync(join(bin,'rustc'),'#!/bin/sh\nif [ "$1" = -vV ]; then echo "release: $FAKE_RELEASE"; else echo "$FAKE_SYSROOT"; fi\n',{mode:0o755});
+  const built=statSync('dist/site/BUILD.json').mtimeMs;
+  const run=release=>spawnSync(process.execPath,['tools/build.mjs'],{env:{...process.env,PATH:`${bin}:${process.env.PATH}`,FAKE_RELEASE:release,FAKE_SYSROOT:bin},encoding:'utf8'});
+  let r=run('1.0.0');
+  assert.notEqual(r.status,0);assert.match(r.stderr,/rustc is not .* rust-toolchain\.toml pins/);
+  r=run(pinned);
+  assert.notEqual(r.status,0);assert.match(r.stderr,/COPYRIGHT-library\.html/);
+  assert.equal(statSync('dist/site/BUILD.json').mtimeMs,built,'dist is as it was');
 });

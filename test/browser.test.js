@@ -269,4 +269,12 @@ describe('first visit on a phone or by keyboard',()=>{
     assert.deepEqual([look.ring,look.width>=2,look.offset>0],['solid',true,true],'a ring around the whole box, like the buttons have');
     assert.notEqual(look.own,look.fill,'the field\'s own outline is not the colour of the box it sits in');
   }));
+  test('scrolling with the mouse wheel over the focused pay field scrolls the page and leaves the pay floor alone',withPage(DESKTOP,async page=>{
+    const field=page.locator('[name=minAnnual]');await field.fill('130000');
+    const box=await field.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    const before=await page.evaluate(()=>scrollY);await page.mouse.wheel(0,300);await page.waitForTimeout(800);
+    assert.equal(await field.inputValue(),'130000');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('evolve-jobs-rules'))?.minAnnual),130000);
+    assert.ok(await page.evaluate(()=>scrollY)>before,'the page scrolled');
+  }));
 });

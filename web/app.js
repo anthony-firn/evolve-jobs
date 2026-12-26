@@ -38,6 +38,9 @@ form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTime
 form.addEventListener('change', saveRules);
 form.addEventListener('submit', event=>{event.preventDefault(); saveRules();});
 addEventListener('pagehide', ()=>{if (saveTimer) saveRules();});
+// Chrome steps a focused number field when the mouse wheel turns over it, so scrolling the page past the pay floor would
+// quietly save 129999 for 130000. Leaving the field first (which saves it) lets the wheel scroll the page instead.
+for (const el of form.querySelectorAll('input[type=number]')) el.addEventListener('wheel', ()=>{if (document.activeElement === el) el.blur();}, {passive: true});
 $('a[download]').addEventListener('click', ()=>say($('#download-status'), "Download started. Look for evolve-jobs-extension.zip in your browser's downloads."));
 try {setMatcher(await loadMatcher(new URL('./matcher.wasm', location.href)));}
 catch(error) {$('#status').textContent=error.message; throw error;}

@@ -9,3 +9,4 @@
 .how li p{margin:4px 0 0}
 .file:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
 .file input:focus-visible{outline-color:#142115}
+.workspace aside{overflow-anchor:none}

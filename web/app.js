@@ -27,6 +27,7 @@ const SAVED = 'Search rules saved in this browser.', SESSION = 'Rules applied fo
 // how: 'typing' (the pause after typing), 'leave' (a field lost focus), 'save' (the button) or 'hide' (the page is left).
 function saveRules(how) {
   clearTimeout(saveTimer); saveTimer = 0;
+  if (how === 'save') drawPending(); // Save's own click has landed: draw now
   const p = readRules(), status = text => rulesStatus(text, how === 'leave' || how === 'save');
   const bad = [...form.elements].find(el => el.willValidate && !el.checkValidity()) || ['titleTerms','requiredTerms'].map(key => form.elements[key]).find(el => !p[el.name].length);
   if (bad) return status(`Not saved yet. Check ${bad.labels[0].textContent.split(' (')[0].trim()}.`);
@@ -34,7 +35,7 @@ function saveRules(how) {
   try {validatePolicy(p);} catch(error) {return status(`Not saved yet. ${error.message}.`);}
   const json = JSON.stringify(p);
   if (json === applied) return status(stored ? SAVED : SESSION);
-  policy = p; applied = json; if (ready) render();
+  policy = p; applied = json; if (ready) draw();
   try {localStorage.setItem('evolve-jobs-rules', json); stored = true; status(SAVED);}
   catch {stored = false; status(SESSION);}
 }
@@ -53,6 +54,14 @@ function rulesStatus(text, announce) {
 form.addEventListener('input', ()=>{clearTimeout(saveTimer); saveTimer = setTimeout(saveRules, 1000, 'typing');});
 form.addEventListener('change', ()=>saveRules('leave'));
 form.addEventListener('submit', event=>{event.preventDefault(); saveRules('save');});
+// A press that takes the focus out of a field (on a listing link, say) saves the rules on its mousedown. The list is
+// redrawn after the press ends, so the click lands on the card that was under the pointer. (The rules panel is also no
+// scroll anchor, see style.css: the line under Save growing would otherwise move the page under that press.)
+let pressing = false, redraw = false;
+function draw() {if (pressing) redraw = true; else render();}
+function drawPending() {if (redraw) {redraw = false; render();}}
+addEventListener('pointerdown', ()=>{pressing = true;}, true);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, ()=>{pressing = false; setTimeout(drawPending);}, true);
 // A phone may close a hidden tab without a pagehide, so a pending edit is saved as soon as the page is hidden too.
 const flush = ()=>{if (saveTimer) saveRules('hide');};
 addEventListener('pagehide', flush);

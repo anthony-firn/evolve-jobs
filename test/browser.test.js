@@ -326,4 +326,14 @@ describe('first visit on a phone or by keyboard',()=>{
     await page.keyboard.press('Tab');await page.waitForTimeout(200);assert.equal(await line(),SESSION,'after leaving the field');
     await page.locator('#rules button[type=submit]').click();await page.waitForTimeout(200);assert.equal(await line(),SESSION,'after Save');
   }));
+  test('a click on a listing link straight after typing a rule acts, and the list then redraws with the new rule',withPage(DESKTOP,async page=>{
+    await page.context().route('https://jobs.lever.co/**',route=>route.fulfill({contentType:'text/html',body:'listing'}));
+    const listing={version:1,id:'lever:bluefin-widgets:fe-101',provider:'lever',board:'bluefin-widgets',postingId:'fe-101',title:'Frontend Engineer',company:'bluefin-widgets',location:'United States',remote:true,description:'javascript',salaryMin:135000,salaryMax:165000,currency:'USD',fetchedAt:Date.now()};
+    await page.locator('#import').setInputFiles({name:'jobs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([listing]))});
+    await page.waitForFunction(()=>document.querySelector('#listings .job')?.textContent.includes('Matches your rules'));
+    await page.locator('[name=excludedTerms]').fill('javascript');
+    const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:3000}),page.locator('#listings a',{hasText:'Review employer listing'}).click()]);
+    assert.match(popup.url(),/jobs\.lever\.co\/bluefin-widgets\/fe-101/);
+    await page.waitForFunction(()=>document.querySelector('#listings .job')?.textContent.includes('Excluded terms present'),null,{timeout:3000});
+  }));
 });

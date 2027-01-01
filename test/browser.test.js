@@ -22,8 +22,8 @@ const serve=async(csp=CSP)=>{
   return server;
 };
 test('browser loads WASM under the site CSP, searches direct employer fixtures and stores rules locally',async()=>{
+  const browser=await chromium.launch({headless:true}); // first: if it fails, no server is left open to hang the run
   const server=await serve();
-  const browser=await chromium.launch({headless:true});
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     let employerRequests=0;
@@ -58,7 +58,7 @@ test('browser loads WASM under the site CSP, searches direct employer fixtures a
 });
 
 test('Hacker News source groups posts without pay for review, renders text only and is never shared',async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true}),server=await serve();
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     const cors={'access-control-allow-origin':'*'};
@@ -99,7 +99,7 @@ test('Hacker News source groups posts without pay for review, renders text only 
 });
 
 test('Check a posting works under the real CSP with mocked employer responses, shows dated fields and hides old postings',async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true}),server=await serve();
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     const cors={'access-control-allow-origin':'*'},ago=n=>new Date(Date.now()-n*86400000).toISOString();
@@ -135,8 +135,8 @@ test('Check a posting works under the real CSP with mocked employer responses, s
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 test('saved rules are in the form as soon as the page loads, even while the matcher is still downloading',async()=>{
+  const browser=await chromium.launch({headless:true}); // first: if it fails, no server is left open to hang the run
   const server=await serve();
-  const browser=await chromium.launch({headless:true});
   try{
     const page=await (await browser.newContext({serviceWorkers:'block'})).newPage(); // the service worker would answer the matcher request from its cache
     const url=`http://127.0.0.1:${server.address().port}/`;
@@ -156,7 +156,7 @@ test('saved rules are in the form as soon as the page loads, even while the matc
 test('a host CSP that does not allow the jobs-sw policy loses only the service worker',async()=>{
   const other=CSP.replace(/trusted-types jobs-sw(?=;|$)/,"trusted-types 'none'");
   assert.notEqual(other,CSP);
-  const server=await serve(other),browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true}),server=await serve(other);
   try{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
